@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alert_title_focus">Sesión de enfoque completada</string>
+    <string name="alert_title_break">El descanso terminó</string>
+    <string name="alert_body">Es hora del siguiente paso.</string>
+    <string name="alert_dismiss">Descartar</string>
+    <string name="alert_notification_title">Sesión terminada</string>
+    <string name="alert_notification_text">Toca para ver la alerta.</string>
+</resources>
