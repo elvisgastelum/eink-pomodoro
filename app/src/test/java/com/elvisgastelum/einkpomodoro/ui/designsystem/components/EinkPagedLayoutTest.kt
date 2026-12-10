@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -503,6 +504,62 @@ class EinkPagedLayoutTest {
             tags.filter { shown(it) }.forEach { seen += it }
         }
         assertEquals(tags.toSet(), seen)
+    }
+
+    @Test
+    fun pageTurnsDoNotRecomposeRows() {
+        val state = EinkPagedState()
+        val recompositions = IntArray(12)
+        rule.setContent {
+            EinkTheme {
+                EinkPagedLayout(Modifier.size(320.dp, 480.dp).testTag(layoutTag), state) {
+                    section("a") {
+                        rows((0 until 12).toList(), key = { it }) { i ->
+                            SideEffect { recompositions[i]++ }
+                            Box(Modifier.fillMaxWidth().height(100.dp).testTag("r$i")) {
+                                BasicText("r$i", style = EinkTheme.typography.body)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(3, state.pageCount)
+        val settled = recompositions.toList()
+        goTo(state, 1)
+        goTo(state, 2)
+        goTo(state, 0)
+        assertEquals(settled, recompositions.toList())
+    }
+
+    @Test
+    fun zeroHeightRowsOnThePageArePlaced() {
+        val state = EinkPagedState()
+        rule.setContent {
+            EinkTheme {
+                EinkPagedLayout(Modifier.size(320.dp, 480.dp).testTag(layoutTag), state) {
+                    section("a") {
+                        (0 until 6).forEach { i ->
+                            row(key = i) { Box(Modifier.fillMaxWidth().height(100.dp).testTag("r$i")) }
+                        }
+                        row(key = "zero") { Box(Modifier.size(0.dp).testTag("zero")) }
+                        (6 until 8).forEach { i ->
+                            row(key = i) { Box(Modifier.fillMaxWidth().height(100.dp).testTag("r$i")) }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        goTo(state, 1)
+        assertTrue(shown("zero"))
+        assertFalse(shown("r0"))
+        val layout = boundsOf(layoutTag)
+        assertEquals(layout.top, boundsOf("r4").top, 0.5f)
+        assertEquals(boundsOf("r4").bottom, boundsOf("r5").top, 0.5f)
+        assertEquals(boundsOf("r5").bottom, boundsOf("r6").top, 0.5f)
+        assertEquals(boundsOf("r6").bottom, boundsOf("r7").top, 0.5f)
     }
 
     @Test

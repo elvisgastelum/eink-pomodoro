@@ -97,7 +97,7 @@ fun EinkPagedLayout(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: EinkPagedLayoutScope.() -> Unit,
 ) {
-    val rows = buildRows(content)
+    val rows = buildRows(content, state, horizontalAlignment)
     val router = LocalEinkPageKeyRouter.current
     if (router != null) {
         DisposableEffect(router, state) {
@@ -153,18 +153,7 @@ fun EinkPagedLayout(
         val rowConstraints = Constraints(maxWidth = contentWidth)
 
         val measured = rows.map { row ->
-            subcompose(row.slot) {
-                Column(
-                    Modifier.onFocusChanged {
-                        if (it.hasFocus) {
-                            state.focusedRowKey = row.slot
-                        } else if (state.focusedRowKey == row.slot) {
-                            state.focusedRowKey = null
-                        }
-                    },
-                    horizontalAlignment = horizontalAlignment,
-                ) { row.content() }
-            }.map { it.measure(rowConstraints) }
+            subcompose(row.slot, row.wrapped).map { it.measure(rowConstraints) }
         }
         val heights = IntArray(rows.size) { i -> measured[i].sumOf { it.height } }
         val starts = BooleanArray(rows.size) { i -> rows[i].sectionStart }
@@ -191,9 +180,11 @@ fun EinkPagedLayout(
             var y = 0
             var pageEmpty = true
             for (i in first until end) {
-                if (heights[i] <= 0) continue
-                if (!pageEmpty) y += spacing
-                pageEmpty = false
+                // Zero-height rows are still placed (a Popup needs a placed parent) but add no spacing.
+                if (heights[i] > 0) {
+                    if (!pageEmpty) y += spacing
+                    pageEmpty = false
+                }
                 // placeRelative mirrors for RTL, so align in LTR terms to avoid mirroring twice.
                 val x = horizontalAlignment.align(
                     measured[i].maxOfOrNull { it.width } ?: 0,
@@ -220,11 +211,15 @@ private data class PositionKey(val index: Int)
 private class PagedRow(
     val slot: RowSlot,
     val sectionStart: Boolean,
-    val content: @Composable () -> Unit,
+    val wrapped: @Composable () -> Unit,
 )
 
 /** Flattens the DSL into rows; empty sections add nothing. */
-private fun buildRows(content: EinkPagedLayoutScope.() -> Unit): List<PagedRow> {
+private fun buildRows(
+    content: EinkPagedLayoutScope.() -> Unit,
+    state: EinkPagedState,
+    horizontalAlignment: Alignment.Horizontal,
+): List<PagedRow> {
     val rows = mutableListOf<PagedRow>()
     var sectionIndex = 0
     val scope = object : EinkPagedLayoutScope {
@@ -235,7 +230,21 @@ private fun buildRows(content: EinkPagedLayoutScope.() -> Unit): List<PagedRow> 
             var first = true
             val sectionScope = object : EinkPageSectionScope {
                 override fun row(key: Any?, content: @Composable () -> Unit) {
-                    rows += PagedRow(RowSlot(sectionKey, key ?: PositionKey(rowIndex)), first, content)
+                    val slot = RowSlot(sectionKey, key ?: PositionKey(rowIndex))
+                    // Built once per row: SubcomposeLayout recomposes a slot whenever its content changes identity.
+                    val wrapped: @Composable () -> Unit = {
+                        Column(
+                            Modifier.onFocusChanged {
+                                if (it.hasFocus) {
+                                    state.focusedRowKey = slot
+                                } else if (state.focusedRowKey == slot) {
+                                    state.focusedRowKey = null
+                                }
+                            },
+                            horizontalAlignment = horizontalAlignment,
+                        ) { content() }
+                    }
+                    rows += PagedRow(slot, first, wrapped)
                     rowIndex++
                     first = false
                 }
