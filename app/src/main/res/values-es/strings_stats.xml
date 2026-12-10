@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_loading">Cargando…</string>
+    <string name="stats_today_heading">Hoy</string>
+    <string name="stats_today_pomodoros">Pomodoros: %1$d</string>
+    <string name="stats_today_focus">Minutos de enfoque: %1$d</string>
+    <string name="stats_filter_label">Etiqueta</string>
+    <string name="stats_filter_all">Todas</string>
+    <string name="stats_filter_archived">%1$s (archivada)</string>
+    <string name="stats_week_heading">Últimos 7 días</string>
+    <string name="stats_column_day">Día</string>
+    <string name="stats_column_pomodoros">Pomodoros</string>
+    <string name="stats_column_focus">Min de enfoque</string>
+    <string name="stats_day_today">Hoy</string>
+</resources>
