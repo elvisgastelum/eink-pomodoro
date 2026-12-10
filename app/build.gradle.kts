@@ -1,6 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -38,6 +39,36 @@ abstract class VerifyNoMaterialDependencies : DefaultTask() {
     }
 }
 
+/**
+ * Optional local release signing. The properties file lives outside the repo; its path comes from
+ * `-PreleaseSigningProperties=<path>` or the `RELEASE_SIGNING_PROPERTIES` environment variable.
+ * Required keys: `storeFile` (relative paths resolve against the file's directory), `storePassword`,
+ * `keyAlias`, `keyPassword`. Without it the release build stays unsigned. See docs/RELEASING.md.
+ */
+val releaseSigningFile: File? = providers.gradleProperty("releaseSigningProperties")
+    .filter { it.isNotBlank() }
+    .orElse(providers.environmentVariable("RELEASE_SIGNING_PROPERTIES"))
+    .orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+val releaseSigning: Properties? = releaseSigningFile?.let { signingFile ->
+    if (!signingFile.exists()) {
+        logger.warn("Release signing properties file not found: ${signingFile.path}; release build will be unsigned.")
+        null
+    } else {
+        val text = providers.fileContents(layout.projectDirectory.file(signingFile.absolutePath)).asText.get()
+        Properties().apply { load(text.reader()) }.also { props ->
+            val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+                .filter { props.getProperty(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "Release signing properties file ${signingFile.path} is missing keys: ${missing.joinToString(", ")}",
+                )
+            }
+        }
+    }
+}
+
 android {
     namespace = "com.elvisgastelum.einkpomodoro"
     compileSdk = 36
@@ -50,8 +81,20 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (releaseSigning != null && releaseSigningFile != null) {
+            create("release") {
+                storeFile = releaseSigningFile.parentFile.resolve(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseSigning != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
