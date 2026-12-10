@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.Dp
  * Draws the compose root view into a software bitmap. captureToImage() waits on a real draw pass,
  * which never happens under the paused Robolectric looper.
  */
-fun renderBitmap(rule: ComposeContentTestRule, tag: String): Pair<Bitmap, androidx.compose.ui.geometry.Rect> {
+fun renderBitmap(
+    rule: ComposeContentTestRule,
+    tag: String,
+): Pair<Bitmap, androidx.compose.ui.geometry.Rect> {
     rule.waitForIdle()
     val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
     val view = (node.root as ViewRootForTest).view
@@ -74,5 +77,8 @@ fun SemanticsNodeInteraction.focus(rule: ComposeContentTestRule) {
 @Composable
 fun WithFontScale(fontScale: Float, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), content = content)
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, fontScale),
+        content = content,
+    )
 }

@@ -22,8 +22,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /**
  * Full-width row with a title, optional supporting text and an optional [trailing] slot. Clickable
- * when [onClick] is set (and [enabled]); otherwise it is a static row whose texts are read together. Text wraps and
- * is never clipped. Focus is drawn by [einkBorder].
+ * when [onClick] is set (and [enabled]); otherwise it is a static row whose texts are read
+ * together. Text wraps and is never clipped. Focus is drawn by [einkBorder].
  */
 @Composable
 fun EinkListRow(

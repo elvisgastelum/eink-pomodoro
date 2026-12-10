@@ -110,7 +110,9 @@ class EinkDialogTest {
     fun dialogSurfaceDrawsAtLeastTwoDpBorder() {
         show()
         val node = rule.onNode(
-            SemanticsMatcher("has pane title") { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Reset timer" },
+            SemanticsMatcher("has pane title") {
+                it.config.getOrNull(SemanticsProperties.PaneTitle) == "Reset timer"
+            },
         ).fetchSemanticsNode()
         val view = dialogView()
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -151,7 +153,14 @@ class EinkDialogSpanishTest {
     @Test
     fun defaultDismissTextIsCancelarInSpanish() {
         rule.setContent {
-            EinkTheme { EinkDialog(onDismissRequest = {}, title = "Titulo", confirmText = "Si", onConfirm = {}) }
+            EinkTheme {
+                EinkDialog(
+                    onDismissRequest = {},
+                    title = "Titulo",
+                    confirmText = "Si",
+                    onConfirm = {},
+                )
+            }
         }
         rule.onNodeWithText("Cancelar").assertExists()
     }

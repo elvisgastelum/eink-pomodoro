@@ -31,8 +31,10 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /**
  * Integer stepper: a wrapping [label] above a row of decrease button, current value and increase
- * button. Values are clamped to [range] (a [value] outside it is pulled in on the next step; [step] must be positive); a button is disabled once it reaches its bound. The value
- * is a polite live region so assistive tech announces changes. Buttons share [einkBorder] focus.
+ * button. Values are clamped to [range] (a [value] outside it is pulled in on the next step; [step]
+ * must be positive and [range] must not be empty); a button is disabled once it reaches its bound.
+ * The value is a polite live region so assistive tech announces changes. Buttons share [einkBorder]
+ * focus.
  */
 @Composable
 fun EinkStepper(
@@ -46,6 +48,7 @@ fun EinkStepper(
     valueText: (Int) -> String = { it.toString() },
 ) {
     require(step > 0) { "step must be positive, was $step" }
+    require(!range.isEmpty()) { "range must not be empty" }
     // Compare as Long so value +/- step can never overflow Int.
     val canDecrease = value.toLong() > range.first.toLong()
     val canIncrease = value.toLong() < range.last.toLong()

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -106,6 +107,18 @@ class EinkStepperTest {
         return pixels.all { it == color.toArgb() }
     }
 
+    /** Asserts [inner] lies fully inside [outer], allowing a 0.5 px tolerance. */
+    private fun assertWithin(outer: Rect, inner: Rect, name: String) {
+        val tolerance = 0.5f
+        assertTrue("$name must not overflow the left edge", inner.left >= outer.left - tolerance)
+        assertTrue("$name must not overflow the top edge", inner.top >= outer.top - tolerance)
+        assertTrue("$name must not overflow the right edge", inner.right <= outer.right + tolerance)
+        assertTrue(
+            "$name must not overflow the bottom edge",
+            inner.bottom <= outer.bottom + tolerance,
+        )
+    }
+
     private fun isButton() = SemanticsMatcher("role is Button") {
         it.config.getOrNull(SemanticsProperties.Role) == Role.Button
     }
@@ -169,6 +182,19 @@ class EinkStepperTest {
     }
 
     @Test
+    fun emptyRangeThrows() {
+        var thrown: Throwable? = null
+        try {
+            setStepper(range = 5..4)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+        var cause: Throwable? = thrown
+        while (cause != null && cause !is IllegalArgumentException) cause = cause.cause
+        assertTrue("empty range must throw IllegalArgumentException, got $thrown", cause != null)
+    }
+
+    @Test
     fun buttonsAreFocusableAndMeetTouchTarget() {
         setStepper()
         for (node in listOf(decreaseNode(), increaseNode())) {
@@ -217,18 +243,33 @@ class EinkStepperTest {
             ?.action?.invoke(results)
         val layout = results.single()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
-        assertTrue("node must contain the text", node.fetchSemanticsNode().size.height >= layout.size.height)
+        assertTrue(
+            "node must contain the text",
+            node.fetchSemanticsNode().size.height >= layout.size.height,
+        )
         assertEquals(label, layout.layoutInput.text.text)
 
         val valueResults = mutableListOf<TextLayoutResult>()
         valueNode().fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
             ?.action?.invoke(valueResults)
-        // Centered text reports didOverflowWidth when narrower than its slot, so compare sizes.
+        // Centered text reports didOverflowWidth when narrower than its slot, so check containment.
         val valueLayout = valueResults.single()
-        val valueSize = valueNode().fetchSemanticsNode().size
-        assertTrue("value text must fit its width", valueLayout.size.width <= valueSize.width)
-        assertTrue("value text must fit its height", valueLayout.size.height <= valueSize.height)
-        assertFalse("value text must not exceed max lines", valueLayout.multiParagraph.didExceedMaxLines)
+        val rootBounds = rule.onNodeWithTag(root).fetchSemanticsNode().boundsInRoot
+        assertWithin(rootBounds, valueNode().fetchSemanticsNode().boundsInRoot, "value")
+        assertWithin(
+            rootBounds,
+            rule.onNode(hasContentDescription("Decrease $label")).fetchSemanticsNode().boundsInRoot,
+            "decrease",
+        )
+        assertWithin(
+            rootBounds,
+            rule.onNode(hasContentDescription("Increase $label")).fetchSemanticsNode().boundsInRoot,
+            "increase",
+        )
+        assertEquals(
+            valueLayout.layoutInput.text.length,
+            valueLayout.getLineEnd(valueLayout.lineCount - 1, visibleEnd = true),
+        )
         rule.onNode(hasContentDescription("Decrease $label"))
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         rule.onNode(hasContentDescription("Increase $label"))
