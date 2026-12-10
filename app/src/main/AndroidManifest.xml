@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".EinkPomodoroApp"
@@ -37,6 +40,55 @@
         <receiver
             android:name=".service.TimerAlarmReceiver"
             android:exported="false" />
+
+        <!-- MVP-28: re-arms the session-end alarm after boot, app update, and clock changes. -->
+        <receiver
+            android:name=".rearm.RearmReceiver"
+            android:exported="false"
+            android:label="@string/manifest_rearm_receiver_label">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- MVP-29: full-screen alert shown when a session ends. -->
+        <activity
+            android:name=".alerts.AlertActivity"
+            android:exported="false"
+            android:label="@string/manifest_alert_activity_label"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTop" />
+
+        <!-- MVP-29: reacts to the session-ended broadcast with sound, vibration and the alert. -->
+        <receiver
+            android:name=".alerts.SessionEndedReceiver"
+            android:exported="false"
+            android:label="@string/manifest_session_ended_receiver_label">
+            <intent-filter>
+                <action android:name="com.elvisgastelum.einkpomodoro.action.SESSION_ENDED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- MVP-32: home screen widget showing the current session. -->
+        <receiver
+            android:name=".widget.TimerWidgetReceiver"
+            android:exported="false"
+            android:label="@string/manifest_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.elvisgastelum.einkpomodoro.action.TIMER_STATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
     </application>
 
