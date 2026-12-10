@@ -192,7 +192,13 @@ class AppShellTest {
     fun getStartedPersistsOnboardingDoneAndOpensTimer() {
         try {
             show(Settings(onboardingDone = false))
-            clickText(R.string.nav_onboarding_get_started)
+            // Walk the permission steps: Skip while a step is open, Next or Get started once granted.
+            repeat(5) {
+                if (rule.onAllNodesWithText(str(R.string.nav_title_timer)).fetchSemanticsNodes().isNotEmpty()) return@repeat
+                val advance = listOf(R.string.onboarding_skip, R.string.onboarding_next, R.string.nav_onboarding_get_started)
+                    .firstOrNull { rule.onAllNodesWithText(str(it)).fetchSemanticsNodes().isNotEmpty() }
+                if (advance != null) clickText(advance)
+            }
             rule.waitUntil(5_000) {
                 rule.onAllNodesWithText(str(R.string.nav_title_timer)).fetchSemanticsNodes().isNotEmpty()
             }
