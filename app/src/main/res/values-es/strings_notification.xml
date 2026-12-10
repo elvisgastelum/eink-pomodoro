@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channel names and descriptions shown in system settings. -->
+    <string name="notification_channel_ongoing_name">Temporizador</string>
+    <string name="notification_channel_ongoing_description">Muestra la sesión actual</string>
+    <string name="notification_channel_session_end_name">Fin de sesión</string>
+    <string name="notification_channel_session_end_description">Avisa cuando termina una sesión</string>
+    <!-- Notification title: the current phase. -->
+    <string name="notification_phase_work">Enfoque</string>
+    <string name="notification_phase_short_break">Descanso corto</string>
+    <string name="notification_phase_long_break">Descanso largo</string>
+    <!-- Notification text; %1$s is the localized end time. -->
+    <string name="notification_until">hasta %1$s</string>
+    <!-- Notification text while paused; %1$d is the minutes left, rounded up. -->
+    <string name="notification_paused">En pausa, quedan %1$d min</string>
+    <!-- Notification action buttons. -->
+    <string name="notification_action_pause">Pausar</string>
+    <string name="notification_action_resume">Reanudar</string>
+    <string name="notification_action_skip">Saltar</string>
+</resources>
