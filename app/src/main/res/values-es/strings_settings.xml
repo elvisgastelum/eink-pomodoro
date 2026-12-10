@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_note">Los cambios se aplican desde la próxima sesión.</string>
+    <string name="settings_error_write">No se pudieron guardar tus ajustes. Inténtalo de nuevo.</string>
+    <string name="settings_dismiss">Descartar</string>
+    <string name="settings_error_open">No se pudieron abrir los ajustes del sistema.</string>
+    <string name="settings_timer_heading">Temporizador</string>
+    <string name="settings_work_label">Duración del trabajo</string>
+    <string name="settings_short_break_label">Descanso corto</string>
+    <string name="settings_long_break_label">Descanso largo</string>
+    <string name="settings_interval_label">Sesiones antes de un descanso largo</string>
+    <!-- %1$d is a number of minutes. -->
+    <string name="settings_minutes_value">%1$d min</string>
+    <string name="settings_display_heading">Pantalla</string>
+    <string name="settings_cadence_label">Actualización del temporizador</string>
+    <string name="settings_cadence_per_minute">Por minuto</string>
+    <string name="settings_cadence_per_second">Por segundo</string>
+    <string name="settings_theme_label">Tema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_theme_follow_system">Seguir el sistema</string>
+    <string name="settings_keep_screen_on">Mantener la pantalla encendida</string>
+    <string name="settings_alerts_heading">Alertas</string>
+    <string name="settings_sound">Sonido</string>
+    <string name="settings_vibration">Vibración</string>
+    <string name="settings_full_screen_alert">Alerta a pantalla completa</string>
+    <string name="settings_auto_start">Iniciar la siguiente sesión automáticamente</string>
+    <string name="settings_permissions_heading">Permisos</string>
+    <string name="settings_permission_notifications">Notificaciones</string>
+    <string name="settings_permission_full_screen">Acceso a alertas a pantalla completa</string>
+    <string name="settings_permission_battery">Optimización de batería</string>
+    <string name="settings_permission_allowed">Permitido</string>
+    <string name="settings_permission_denied">No permitido</string>
+</resources>

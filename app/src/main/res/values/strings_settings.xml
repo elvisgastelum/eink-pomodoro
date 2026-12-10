@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_note">Changes apply from the next session.</string>
+    <string name="settings_error_write">Could not save your settings. Try again.</string>
+    <string name="settings_dismiss">Dismiss</string>
+    <string name="settings_error_open">Could not open system settings.</string>
+    <string name="settings_timer_heading">Timer</string>
+    <string name="settings_work_label">Work length</string>
+    <string name="settings_short_break_label">Short break</string>
+    <string name="settings_long_break_label">Long break</string>
+    <string name="settings_interval_label">Sessions before a long break</string>
+    <!-- %1$d is a number of minutes. -->
+    <string name="settings_minutes_value">%1$d min</string>
+    <string name="settings_display_heading">Display</string>
+    <string name="settings_cadence_label">Timer refresh</string>
+    <string name="settings_cadence_per_minute">Per minute</string>
+    <string name="settings_cadence_per_second">Per second</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_follow_system">Follow system</string>
+    <string name="settings_keep_screen_on">Keep screen on</string>
+    <string name="settings_alerts_heading">Alerts</string>
+    <string name="settings_sound">Sound</string>
+    <string name="settings_vibration">Vibration</string>
+    <string name="settings_full_screen_alert">Full-screen alert</string>
+    <string name="settings_auto_start">Start next session automatically</string>
+    <string name="settings_permissions_heading">Permissions</string>
+    <string name="settings_permission_notifications">Notifications</string>
+    <string name="settings_permission_full_screen">Full-screen alert access</string>
+    <string name="settings_permission_battery">Battery optimization</string>
+    <string name="settings_permission_allowed">Allowed</string>
+    <string name="settings_permission_denied">Not allowed</string>
+</resources>
