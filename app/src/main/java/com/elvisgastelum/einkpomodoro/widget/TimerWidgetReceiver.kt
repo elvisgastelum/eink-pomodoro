@@ -9,7 +9,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.elvisgastelum.einkpomodoro.service.TimerBroadcasts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -25,9 +24,10 @@ class TimerWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == TimerBroadcasts.ACTION_TIMER_STATE_CHANGED) {
             val pending: BroadcastReceiver.PendingResult? = goAsync()
-            scope.launch {
+            val update = WidgetUpdates.updater
+            scope.launch(WidgetUpdates.dispatcher) {
                 try {
-                    WidgetUpdates.updater(context)
+                    update(context)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -43,6 +43,6 @@ class TimerWidgetReceiver : GlanceAppWidgetReceiver() {
 
     private companion object {
         const val TAG = "TimerWidgetReceiver"
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
     }
 }
