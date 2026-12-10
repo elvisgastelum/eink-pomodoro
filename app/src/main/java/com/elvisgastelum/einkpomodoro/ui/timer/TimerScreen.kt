@@ -1,37 +1,54 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.domain.clock.Clock
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
+import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
+import com.elvisgastelum.einkpomodoro.permissions.permissionStatus
+import com.elvisgastelum.einkpomodoro.service.TimerServiceIntents
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.rememberRefreshController
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The timer screen (route [Routes.TIMER]): shows the current session and sends commands to the
- * timer service.
- *
- * MVP-34 plugs the label pick into the Start handling in `onCommand` here, and the
- * notifications-denied banner into the `notices` slot of [TimerContent].
+ * timer service. Before a work session it offers an optional label pick, and it shows a banner
+ * while notifications are denied.
  */
 @Composable
 fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
     val context = LocalContext.current
     val timerFlow = remember(container) { container.timerRepository.state }
     val settingsFlow = remember(container) { container.settingsRepository.settings }
+    val labelsFlow = remember(container) { container.labelDao.observeActive() }
+    val defaultFlow = remember(container) { container.timerRepository.defaultLabelId }
+    val permissions = remember(container) { permissionStatus(container) }
     TimerScreen(
         timerState = timerFlow,
         settings = settingsFlow,
         clock = container.clock,
         onCommand = { context.startForegroundService(it.intent(context)) },
         navigate = navigate,
+        activeLabels = labelsFlow,
+        defaultLabelId = defaultFlow,
+        onStart = { context.startForegroundService(TimerServiceIntents.start(context, it)) },
+        permissionStatus = permissions,
     )
 }
 
@@ -43,17 +60,61 @@ internal fun TimerScreen(
     onCommand: (TimerCommand) -> Unit,
     navigate: (String) -> Unit,
     refreshController: RefreshController = rememberRefreshController(),
+    activeLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
+    defaultLabelId: Flow<Long?> = flowOf(null),
+    onStart: (LabelChoice) -> Unit = { onCommand(TimerCommand.Start) },
+    permissionStatus: PermissionStatus? = null,
 ) {
     // Lifecycle-aware: a session change made while the app is in the background arrives on return,
     // so its flash runs once where the user can see it.
     val state by timerState.collectAsStateWithLifecycle(initialValue = null)
     val currentSettings by settings.collectAsStateWithLifecycle(initialValue = null)
+    // Labels and last-used label are collected together; null until both have loaded.
+    val pickFlow = remember(activeLabels, defaultLabelId) {
+        combine(activeLabels, defaultLabelId) { active, default -> LabelPickData(active, default) }
+    }
+    val pickData by pickFlow.collectAsStateWithLifecycle(initialValue = null)
+    var showPick by rememberSaveable { mutableStateOf(false) }
+    val sessionActive = state?.session != null
+    // A session started elsewhere while the dialog is open makes the pick moot.
+    LaunchedEffect(sessionActive) { if (sessionActive) showPick = false }
+
     TimerContent(
         state = state,
         settings = currentSettings,
         clock = clock,
-        onCommand = onCommand,
+        onCommand = { command ->
+            if (command != TimerCommand.Start) {
+                onCommand(command)
+            } else {
+                val current = state
+                val data = pickData
+                val canPick = current != null && current.session == null &&
+                    current.nextPhase == Phase.WORK && data != null && data.active.isNotEmpty()
+                if (canPick) {
+                    showPick = true
+                } else {
+                    // Default makes the service start with the last-used label, which it already
+                    // checks against archived labels, so breaks, no labels and a still-loading
+                    // list need no pick.
+                    onStart(LabelChoice.Default)
+                }
+            }
+        },
         navigate = navigate,
         refreshController = refreshController,
+        notices = { if (permissionStatus != null) NotificationsNotice(permissionStatus) },
     )
+
+    val data = pickData
+    if (showPick && !sessionActive && data != null) {
+        LabelPickDialog(
+            data = data,
+            onStart = {
+                showPick = false
+                onStart(it)
+            },
+            onDismiss = { showPick = false },
+        )
+    }
 }

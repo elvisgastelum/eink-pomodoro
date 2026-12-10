@@ -23,4 +23,8 @@
         <item quantity="many">Quedan %d minutos</item>
         <item quantity="other">Quedan %d minutos</item>
     </plurals>
+    <string name="timer_label_pick_title">Etiqueta para esta sesión</string>
+    <string name="timer_label_none">Sin etiqueta</string>
+    <string name="timer_notifications_denied">Las notificaciones están desactivadas, así que no recibirás un aviso cuando termine una sesión.</string>
+    <string name="timer_notifications_open_settings">Abrir ajustes</string>
 </resources>

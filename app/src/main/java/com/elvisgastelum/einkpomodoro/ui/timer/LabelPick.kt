@@ -1,0 +1,88 @@
+package com.elvisgastelum.einkpomodoro.ui.timer
+
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.elvisgastelum.einkpomodoro.R
+import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
+
+/** Pick state: the user has not chosen yet, so the default label applies. */
+internal const val PICK_UNSET = Long.MIN_VALUE
+
+/** Pick state: the user chose "No label". Label ids are positive, so this never collides. */
+internal const val PICK_NONE = -1L
+
+private val PICK_LIST_MAX_HEIGHT = 320.dp
+
+/** Share of the screen height the label list may use, leaving room for the title and buttons. */
+private const val PICK_LIST_SCREEN_SHARE = 0.25f
+
+/** The labels and the last-used label the pick dialog works from, loaded together. */
+internal data class LabelPickData(val active: List<LabelEntity>, val defaultLabelId: Long?)
+
+/**
+ * The label selected in the pick dialog, or null for "No label". [picked] is the user's own pick
+ * ([PICK_UNSET] before they chose). Anything that is not in [active] (archived, deleted) falls
+ * back to none.
+ */
+internal fun resolveSelection(picked: Long, defaultLabelId: Long?, active: List<LabelEntity>): Long? {
+    val wanted = when (picked) {
+        PICK_UNSET -> defaultLabelId
+        PICK_NONE -> null
+        else -> picked
+    }
+    return wanted?.takeIf { id -> active.any { it.id == id } }
+}
+
+/** The start choice for a selection: a label, or explicitly none. */
+internal fun choiceFor(selected: Long?): LabelChoice =
+    if (selected == null) LabelChoice.None else LabelChoice.Chosen(selected)
+
+/** Dialog that asks which label (or none) the next work session is for. */
+@Composable
+internal fun LabelPickDialog(
+    data: LabelPickData,
+    onStart: (LabelChoice) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // Saved, so a pick survives recreation while the dialog is open.
+    var picked by rememberSaveable { mutableLongStateOf(PICK_UNSET) }
+    val selected = resolveSelection(picked, data.defaultLabelId, data.active)
+    val noLabel = stringResource(R.string.timer_label_none)
+    val options = remember(data.active, noLabel) {
+        listOf(EinkChoice<Long?>(null, noLabel)) + data.active.map { EinkChoice<Long?>(it.id, it.name) }
+    }
+    // Also capped by screen height so a short screen or a large font keeps the buttons visible.
+    val maxListHeight = minOf(PICK_LIST_MAX_HEIGHT, (LocalConfiguration.current.screenHeightDp * PICK_LIST_SCREEN_SHARE).dp)
+    EinkDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.timer_label_pick_title),
+        confirmText = stringResource(R.string.timer_start),
+        onConfirm = { onStart(choiceFor(selected)) },
+    ) {
+        // Bounded and scrollable: the dialog content does not scroll, so many labels or a large
+        // font would otherwise push the buttons off screen.
+        EinkChoiceGroup(
+            options = options,
+            selected = selected,
+            onSelect = { picked = it ?: PICK_NONE },
+            modifier = Modifier
+                .heightIn(max = maxListHeight)
+                .verticalScroll(rememberScrollState()),
+        )
+    }
+}
