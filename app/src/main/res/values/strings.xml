@@ -14,4 +14,5 @@
     <string name="settings_double_tap_open_labels">Open Labels</string>
     <string name="settings_double_tap_open_settings">Open Settings</string>
     <string name="settings_double_tap_off">Off</string>
+    <string name="timer_home_battery">%1$d%%</string>
 </resources>

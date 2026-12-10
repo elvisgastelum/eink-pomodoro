@@ -9,7 +9,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
@@ -26,6 +25,7 @@ import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.renderBitmap
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkThemeMode
+import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -60,7 +60,7 @@ class AppShellTest {
     }
 
     private fun clickText(id: Int) {
-        rule.onNodeWithText(str(id)).performClick()
+        rule.pageTo(str(id)).performClick()
         rule.waitForIdle()
     }
 
@@ -120,7 +120,7 @@ class AppShellTest {
 
     private fun cornerPixel(): Int {
         val (bitmap, bounds) = renderBitmap(rule, APP_SHELL_TAG)
-                return bitmap.getPixel(bounds.right.toInt() * 3 / 4, bounds.bottom.toInt() * 3 / 4)
+                return bitmap.getPixel(bounds.right.toInt() - 2, bounds.bottom.toInt() - 2)
     }
 
     @Test

@@ -44,7 +44,7 @@ internal fun NotificationsNotice(permissionStatus: PermissionStatus) {
         EinkBanner(
             message = stringResource(R.string.timer_notifications_denied),
             modifier = Modifier
-                .padding(top = EinkSpacing.md)
+                .padding(bottom = EinkSpacing.md)
                 .testTag(TIMER_NOTIFICATIONS_BANNER_TAG),
             actionLabel = stringResource(R.string.timer_notifications_open_settings),
             onAction = { openNotificationSettings(context, permissionStatus) },

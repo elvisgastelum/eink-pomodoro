@@ -1,24 +1,43 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.einkBorder
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkBorder
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /** Pick state: the user has not chosen yet, so the default label applies. */
 internal const val PICK_UNSET = Long.MIN_VALUE
@@ -74,15 +93,78 @@ internal fun LabelPickDialog(
         confirmText = stringResource(R.string.timer_start),
         onConfirm = { onStart(choiceFor(selected)) },
     ) {
-        // Bounded and scrollable: the dialog content does not scroll, so many labels or a large
-        // font would otherwise push the buttons off screen.
-        EinkChoiceGroup(
-            options = options,
-            selected = selected,
-            onSelect = { picked = it ?: PICK_NONE },
+        // Bounded and paged, not scrollable: the dialog content does not scroll, so many labels or
+        // a large font flow onto more pages instead of pushing the buttons off screen.
+        EinkPagedLayout(
             modifier = Modifier
-                .heightIn(max = maxListHeight)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth()
+                .height(maxListHeight)
+                .selectableGroup(),
+            rowSpacing = EinkSpacing.xs,
+        ) {
+            section("labels") {
+                rows(options, key = { it.value ?: "none" }) { option ->
+                    PickOption(
+                        option = option,
+                        isSelected = option.value == selected,
+                        onSelect = { picked = it ?: PICK_NONE },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One label row of the pick list: a full-width radio row with the same look as an [EinkChoiceGroup] option. */
+@Composable
+private fun PickOption(
+    option: EinkChoice<Long?>,
+    isSelected: Boolean,
+    onSelect: (Long?) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = EinkSize.minTouchTarget)
+            .background(EinkTheme.colors.background)
+            .einkBorder(interactionSource)
+            .selectable(
+                selected = isSelected,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = { onSelect(option.value) },
+            )
+            .padding(horizontal = EinkSpacing.lg, vertical = EinkSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(EinkSize.icon)
+                .border(
+                    EinkBorder.thin,
+                    EinkTheme.colors.border,
+                    CircleShape,
+                )
+                .padding(EinkSpacing.xs)
+                .background(
+                    if (isSelected) {
+                        EinkTheme.colors.content
+                    } else {
+                        EinkTheme.colors.background
+                    },
+                    CircleShape,
+                ),
+        )
+        BasicText(
+            text = option.label,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = EinkSpacing.sm),
+            style = EinkTheme.typography.body.copy(
+                color = EinkTheme.colors.content,
+            ),
         )
     }
 }

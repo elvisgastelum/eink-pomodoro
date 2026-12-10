@@ -1,13 +1,21 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -22,12 +30,14 @@ import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.permissions.AppPermission
 import com.elvisgastelum.einkpomodoro.permissions.PermissionState
 import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,19 +74,29 @@ class TimerNotificationsBannerTest {
     private val commands = mutableListOf<TimerCommand>()
     private val started = mutableListOf<LabelChoice>()
 
-    private fun show(status: PermissionStatus?) {
+    private fun show(
+        status: PermissionStatus?,
+        fontScale: Float? = null,
+        box: Pair<Dp, Dp>? = null,
+    ) {
         rule.setContent {
             EinkTheme {
-                TimerScreen(
-                    timerState = timer,
-                    settings = flowOf(Settings()),
-                    clock = clock,
-                    onCommand = { commands += it },
-                    navigate = { },
-                    refreshController = RefreshController { false },
-                    onStart = { started += it },
-                    permissionStatus = status,
-                )
+                val screen = @Composable {
+                    TimerScreen(
+                        timerState = timer,
+                        settings = flowOf(Settings()),
+                        clock = clock,
+                        onCommand = { commands += it },
+                        navigate = { },
+                        refreshController = RefreshController { false },
+                        onStart = { started += it },
+                        permissionStatus = status,
+                    )
+                }
+                val sized = @Composable {
+                    if (box != null) Box(Modifier.requiredSize(box.first, box.second)) { screen() } else screen()
+                }
+                if (fontScale != null) WithFontScale(fontScale, sized) else sized()
             }
         }
         rule.waitForIdle()
@@ -104,6 +124,35 @@ class TimerNotificationsBannerTest {
     }
 
     @Test
+    fun bannerStaysVisibleOnEveryPage() {
+        // Font scale 1: the banner is short, so it sits fixed above the pages.
+        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 400.dp)
+        val pager = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
+        pager.assertExists()
+        repeat(20) {
+            rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+            pager.performSemanticsAction(SemanticsActions.PageDown)
+            rule.waitForIdle()
+        }
+        listOf("Start", "Labels", "Stats", "Settings", "Clean screen").forEach {
+            rule.pageTo(it).assertIsDisplayed()
+            rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bannerJoinsThePagesWhenItWouldCrowdThem() {
+        show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 470.dp)
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        rule.pageTo("Settings").assertIsDisplayed()
+        assertFalse(rule.onNodeWithTag("timer_notifications_banner").fetchSemanticsNode().layoutInfo.isPlaced)
+        listOf("Start", "Labels", "Stats", "Settings", "Clean screen").forEach {
+            rule.pageTo(it).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun grantedOrUnknownShowsNoBanner() {
         show(FakeNotificationStatus(PermissionState.GRANTED))
         rule.onNodeWithTag("timer_notifications_banner").assertDoesNotExist()
@@ -121,7 +170,7 @@ class TimerNotificationsBannerTest {
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
 
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Start")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.pageTo("Start").performClick()
         rule.waitForIdle()
         assertEquals(listOf<LabelChoice>(LabelChoice.Default), started)
 
