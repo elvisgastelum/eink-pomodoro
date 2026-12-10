@@ -2,25 +2,39 @@ package com.elvisgastelum.einkpomodoro.ui.labels
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.db.LabelDao
@@ -29,20 +43,24 @@ import com.elvisgastelum.einkpomodoro.data.db.PomodoroDatabase
 import com.elvisgastelum.einkpomodoro.data.labels.LabelRepository
 import com.elvisgastelum.einkpomodoro.data.labels.LabelWriteResult
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTypography
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import android.os.Looper
-import androidx.lifecycle.Lifecycle
 import org.junit.After
-import org.robolectric.Shadows
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -108,6 +126,27 @@ class LabelsScreenTest {
 
     private fun waitForNode(matcher: SemanticsMatcher) = rule.waitUntil(5_000) {
         rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun isPlaced(matcher: SemanticsMatcher): Boolean =
+        rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .any { it.layoutInfo.isPlaced }
+
+    /** Taps the rail dots in order until a node matching [matcher] is placed on the current page. */
+    private fun goToPageOf(matcher: SemanticsMatcher) {
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
+        var page = 1
+        while (!isPlaced(matcher)) {
+            val dot = hasContentDescription(str(R.string.designsystem_paged_go_to_page, page))
+            if (rule.onAllNodes(dot).fetchSemanticsNodes(atLeastOneRootRequired = false).isEmpty()) {
+                fail("No page holds the node matching: ${matcher.description}")
+            }
+            rule.onNode(dot).performClick()
+            rule.waitForIdle()
+            page++
+        }
     }
 
     private fun errorIs(text: String) = SemanticsMatcher("error is '$text'") {
@@ -187,6 +226,7 @@ class LabelsScreenTest {
         waitForDescription(R.string.labels_restore_cd, "Work", present = true)
         rule.onNodeWithText(str(R.string.labels_active_heading))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        goToPageOf(hasContentDescription(str(R.string.labels_restore_cd, "Work")))
         rule.onNodeWithText(str(R.string.labels_archived_heading)).assertExists()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         rule.onNodeWithContentDescription(str(R.string.labels_restore_cd, "Work")).assertExists()
@@ -227,14 +267,15 @@ class LabelsScreenTest {
     }
 
     @Test
-    fun largeFontCreateAndArchiveScrollsToButton() {
+    fun largeFontCreateAndArchivePagesToButton() {
         show(fontScale = 2f)
         add("Work")
         rule.waitUntil(5_000) {
             rule.onAllNodesWithContentDescription(str(R.string.labels_archive_cd, "Work")).fetchSemanticsNodes().isNotEmpty()
         }
+        goToPageOf(hasContentDescription(str(R.string.labels_archive_cd, "Work")))
         rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work"))
-            .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
         rule.waitForIdle()
         waitForText(R.string.labels_archived_heading, present = true)
@@ -249,6 +290,90 @@ class LabelsScreenTest {
         rule.onNodeWithText("Agregar").assertIsDisplayed()
         rule.onNodeWithText("Aún no hay etiquetas. Agrega una para clasificar tus sesiones de trabajo.")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun listPagesWhenItHasTwoOrMorePages() {
+        val names = listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")
+        names.forEach { seed(it) }
+        show()
+        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        rule.waitForIdle()
+        rule.onNodeWithTag(EINK_PAGE_RAIL_TAG).assertExists()
+        val before = names.filter { isPlaced(hasText(it)) }
+        assertTrue("Alpha is placed", "Alpha" in before)
+        assertTrue("not all names are placed", before.size < names.size)
+        val dot2 = rule.onNodeWithContentDescription(str(R.string.designsystem_paged_go_to_page, 2))
+        dot2.performClick()
+        rule.waitForIdle()
+        assertFalse(isPlaced(hasText("Alpha")))
+        assertTrue(names.any { it !in before && isPlaced(hasText(it)) })
+        dot2.assertIsSelected()
+    }
+
+    @Test
+    fun newLabelFieldStaysDisplayedWhenHeightShrinks() {
+        seed("Alpha")
+        seed("Bravo")
+        seed("Charlie")
+        var height by mutableStateOf(470.dp)
+        rule.setContent {
+            EinkTheme {
+                Box(Modifier.size(320.dp, height)) {
+                    LabelsContent(repo(), navigate = { routes += it })
+                }
+            }
+        }
+        rule.waitForIdle()
+        newField.performClick()
+        newField.performTextInput("Draft")
+        // Models the on-screen keyboard: imePadding() shrinks the screen on a device, and Robolectric
+        // shows no IME, so shrinking the available height stands in for it.
+        height = 260.dp
+        rule.waitForIdle()
+        newField.assertIsDisplayed().assertIsFocused()
+        newField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Draft")))
+        rule.onNodeWithText(str(R.string.labels_add)).assertIsDisplayed()
+    }
+
+    @Test
+    fun addIsDisabledWhileAWriteIsInFlight() {
+        val gate = CompletableDeferred<Unit>()
+        try {
+            show(repo(GatedDao(dao, gate)))
+            add("Work")
+            rule.onNodeWithText(str(R.string.labels_add)).assertIsNotEnabled()
+            gate.complete(Unit)
+            waitForDescription(R.string.labels_archive_cd, "Work", present = true)
+            rule.waitForIdle()
+            rule.onNodeWithText(str(R.string.labels_add)).assertIsEnabled()
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
+    @Test
+    fun labelRowsUseLargeListItemText() {
+        seed("Work")
+        show()
+        waitForDescription(R.string.labels_archive_cd, "Work", present = true)
+        rule.waitForIdle()
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onNodeWithText("Work").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(results)
+        val style = results.single().layoutInput.style
+        assertEquals(EinkTypography.Default.listItem.fontSize, style.fontSize)
+        assertEquals(EinkTypography.Default.listItem.lineHeight, style.lineHeight)
+        assertEquals(EinkTypography.Default.listItem.fontWeight, style.fontWeight)
+    }
+
+    private class GatedDao(delegate: LabelDao, private val gate: CompletableDeferred<Unit>) :
+        LabelDao by delegate {
+        private val inner = delegate
+        override suspend fun insert(label: LabelEntity): Long {
+            gate.await()
+            return inner.insert(label)
+        }
     }
 
     private class FailingDao(delegate: LabelDao) : LabelDao by delegate {
