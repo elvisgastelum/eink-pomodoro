@@ -1,0 +1,41 @@
+package com.elvisgastelum.einkpomodoro.ui.stats
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
+import com.elvisgastelum.einkpomodoro.di.AppContainer
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class StatsScreenTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val container: AppContainer =
+        ApplicationProvider.getApplicationContext<EinkPomodoroApp>().container
+
+    @Test
+    fun loadsStatsAndNavigatesBackToTimer() {
+        val routes = mutableListOf<String>()
+        rule.setContent { EinkTheme { StatsScreen(container) { routes += it } } }
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithText("Pomodoros: 0").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Back to timer").performClick()
+        assertEquals(listOf(Routes.TIMER), routes)
+    }
+}
