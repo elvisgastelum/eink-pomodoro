@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Labels and descriptions of manifest components shown by the system. -->
+    <string name="manifest_rearm_receiver_label">Reactivación del temporizador</string>
+    <string name="manifest_alert_activity_label">Sesión terminada</string>
+    <string name="manifest_session_ended_receiver_label">Avisos de fin de sesión</string>
+    <string name="manifest_widget_label">Temporizador Pomodoro</string>
+    <string name="manifest_widget_description">Muestra la sesión actual y sus controles</string>
+</resources>
