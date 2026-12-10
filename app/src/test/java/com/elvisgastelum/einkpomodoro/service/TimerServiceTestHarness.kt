@@ -155,6 +155,9 @@ class TimerServiceTestHarness(tmpDir: File) {
         assertEquals(TimerAlarmReceiver.ACTION_ALARM, intent.action)
     }
 
+    /** Cancels every armed alarm, so a test can show that a restart re-arms it (as after a force-stop). */
+    fun clearAlarms() = alarmScheduler.cancel()
+
     fun assertNoAlarm() = assertTrue("armed alarms: ${alarms()}", alarms().isEmpty())
 
     /** Sends the armed alarm's operation, as AlarmManager does when it fires. */
