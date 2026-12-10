@@ -89,9 +89,9 @@ class LabelRepository(
     }
 
     private suspend fun duplicateOf(normalized: String, exceptId: Long?): LabelWriteResult? {
-        val key = normalized.lowercase(Locale.ROOT)
+        val key = labelNameKey(normalized)
         val match = labelDao.observeAll().first().firstOrNull {
-            it.id != exceptId && normalizeLabelName(it.name).lowercase(Locale.ROOT) == key
+            it.id != exceptId && labelNameKey(it.name) == key
         } ?: return null
         return LabelWriteResult.DuplicateName(match.name, match.archived)
     }
@@ -105,9 +105,20 @@ class LabelRepository(
 
     private companion object {
         /** Shared by all instances so a recreated screen's repository still serializes with an in-flight write. */
-        val writeLock = Mutex()
+        val writeLock = labelWriteLock
     }
 }
+
+private val labelWriteLock = Mutex()
+
+/**
+ * Runs [block] under the lock every label write takes, so a bulk write (the importer) cannot
+ * interleave with a create or rename between its duplicate check and its insert.
+ */
+internal suspend fun <T> withLabelWriteLock(block: suspend () -> T): T = labelWriteLock.withLock { block() }
+
+/** The key two label names must differ by to coexist: normalized, then lowercased. */
+internal fun labelNameKey(name: String): String = normalizeLabelName(name).lowercase(Locale.ROOT)
 
 /** Trims [name] and collapses every run of whitespace inside it to one space. */
 fun normalizeLabelName(name: String): String = name.trim().replace(WHITESPACE_RUN, " ")

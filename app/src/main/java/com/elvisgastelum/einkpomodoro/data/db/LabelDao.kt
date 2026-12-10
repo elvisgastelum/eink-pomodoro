@@ -45,4 +45,8 @@ interface LabelDao {
     /** Returns the label with [uuid], or null. */
     @Query("SELECT * FROM labels WHERE uuid = :uuid")
     suspend fun findByUuid(uuid: String): LabelEntity?
+
+    /** Returns all labels, archived included, oldest first. */
+    @Query("SELECT * FROM labels ORDER BY createdAt ASC, id ASC")
+    suspend fun getAll(): List<LabelEntity>
 }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portability_heading">Datos</string>
+    <string name="portability_export_title">Exportar datos</string>
+    <string name="portability_export_supporting">Guarda etiquetas, sesiones y ajustes en un archivo</string>
+    <string name="portability_import_title">Importar datos</string>
+    <string name="portability_import_supporting">Agrega etiquetas y sesiones desde un archivo exportado</string>
+    <string name="portability_exporting">Exportando…</string>
+    <string name="portability_importing">Importando…</string>
+    <string name="portability_dismiss">Descartar</string>
+    <!-- %1$d es el número de etiquetas, %2$d el de sesiones. -->
+    <string name="portability_export_success">Se exportaron %1$d etiquetas y %2$d sesiones</string>
+    <string name="portability_export_failed">No se pudo guardar el archivo. No se exportó nada.</string>
+    <!-- %1$d sesiones nuevas, %2$d etiquetas nuevas, %3$d sesiones que ya existían. -->
+    <string name="portability_import_success">Se importaron %1$d sesiones nuevas y %2$d etiquetas nuevas. %3$d sesiones ya estaban aquí.</string>
+    <!-- %1$d es el número de versión del archivo. -->
+    <string name="portability_import_unsupported_version">Este archivo es de una versión más reciente o desconocida (%1$d) y no se importó.</string>
+    <string name="portability_import_invalid">Este archivo no es una exportación válida. No se importó nada.</string>
+    <string name="portability_import_too_large">Este archivo es demasiado grande para importarlo. No se importó nada.</string>
+    <string name="portability_import_read_failed">No se pudo leer el archivo. No se importó nada.</string>
+    <string name="portability_import_write_failed">No se pudieron guardar los datos importados. No se importó nada.</string>
+</resources>

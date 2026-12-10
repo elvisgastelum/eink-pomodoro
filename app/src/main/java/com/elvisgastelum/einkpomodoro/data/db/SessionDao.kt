@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -45,4 +46,14 @@ interface SessionDao {
             "AND labelId IS :labelId ORDER BY startWall ASC, id ASC",
     )
     fun observeInRangeForLabel(fromWall: Long, toWall: Long, labelId: Long?): Flow<List<SessionEntity>>
+
+    /** Returns every session, oldest start first. */
+    @Query("SELECT * FROM sessions ORDER BY startWall ASC, id ASC")
+    suspend fun getAll(): List<SessionEntity>
+
+    /** Runs [block] in one database transaction: all its writes commit together or, if it throws, none do. */
+    @Transaction
+    suspend fun runInTransaction(block: suspend () -> Unit) {
+        block()
+    }
 }
