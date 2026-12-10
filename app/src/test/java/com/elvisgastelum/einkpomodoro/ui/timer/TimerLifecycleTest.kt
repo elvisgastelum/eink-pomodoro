@@ -86,6 +86,8 @@ class TimerLifecycleTest {
     @Test
     fun sessionChangeWhileStoppedFlashesOnceOnReturn() {
         val flow = MutableStateFlow<TimerState?>(running(25 * 60_000L, uuid = "A"))
+        val timerState = flow.filterNotNull()
+        val settingsFlow = flowOf(settings)
         val controller = RefreshController { true }
         var blackCount = 0
         rule.setContent {
@@ -94,7 +96,7 @@ class TimerLifecycleTest {
             }
             EinkTheme {
                 Box(Modifier.width(360.dp).height(480.dp)) {
-                    TimerScreen(flow.filterNotNull(), flowOf(settings), clock, { }, { }, refreshController = controller)
+                    TimerScreen(timerState, settingsFlow, clock, { }, { }, refreshController = controller)
                 }
             }
         }
