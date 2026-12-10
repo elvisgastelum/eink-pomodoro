@@ -531,4 +531,58 @@ class PomodoroStateMachineTest {
         val paused = machine.reduce(running, TimerCommand.Pause).state
         assertEquals(Rejection.NOT_RUNNING, machine.reduce(paused, TimerCommand.Pause).rejection)
     }
+
+    // ---- RebaseWallClock ----
+
+    private fun runningDeadline(state: TimerState) = (state.session!!.run as RunState.Running).deadline
+
+    private fun assertRebased(jumpMs: Long) {
+        val running = start(TimerState())
+        clock.advanceBy(5 * min)
+        clock.jumpWallBy(jumpMs)
+        val before = runningDeadline(running)
+        val remainingBefore = before.remaining(clock)
+        val out = machine.reduce(running, TimerCommand.RebaseWallClock)
+        assertTrue(out.accepted)
+        assertNull(out.record)
+        val after = runningDeadline(out.state)
+        assertEquals(clock.wall + remainingBefore, after.wallEndMs)
+        assertEquals(remainingBefore, after.remaining(clock))
+        assertEquals(before.copy(wallEndMs = after.wallEndMs), after)
+        val expected = running.copy(session = running.session!!.copy(run = RunState.Running(after)))
+        assertEquals(expected, out.state)
+    }
+
+    @Test
+    fun rebaseWallClock_clockMovedForwardCorrectsWallEnd() = assertRebased(3_600_000L)
+
+    @Test
+    fun rebaseWallClock_clockMovedBackwardCorrectsWallEnd() = assertRebased(-3_600_000L)
+
+    @Test
+    fun rebaseWallClock_pausedIsUnchanged() {
+        val paused = machine.reduce(start(TimerState()), TimerCommand.Pause).state
+        clock.jumpWallBy(3_600_000L)
+        val out = machine.reduce(paused, TimerCommand.RebaseWallClock)
+        assertTrue(out.accepted)
+        assertNull(out.record)
+        assertEquals(paused, out.state)
+    }
+
+    @Test
+    fun rebaseWallClock_idleIsUnchanged() {
+        val idle = TimerState()
+        val out = machine.reduce(idle, TimerCommand.RebaseWallClock)
+        assertTrue(out.accepted)
+        assertNull(out.record)
+        assertEquals(idle, out.state)
+    }
+
+    @Test
+    fun rebaseWallClock_keepsResetRequestedOnRunning() {
+        val requested = machine.reduce(start(TimerState()), TimerCommand.RequestReset).state
+        clock.jumpWallBy(-60_000L)
+        val out = machine.reduce(requested, TimerCommand.RebaseWallClock)
+        assertTrue(out.state.session!!.resetRequested)
+    }
 }

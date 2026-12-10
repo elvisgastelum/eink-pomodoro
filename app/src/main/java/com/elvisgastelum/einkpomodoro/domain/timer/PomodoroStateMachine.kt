@@ -34,6 +34,7 @@ class PomodoroStateMachine(
         TimerCommand.ConfirmReset -> confirmReset(state)
         is TimerCommand.Complete -> complete(state, command)
         TimerCommand.Restore -> restore(state)
+        TimerCommand.RebaseWallClock -> rebaseWallClock(state)
     }
 
     private fun today(): Long =
@@ -189,6 +190,13 @@ class PomodoroStateMachine(
         val idle = state.copy(counter = counter, nextPhase = next, session = null)
         val result = if (autoStart) begin(idle, next, settings, idle.lastLabelId) else idle
         return TimerOutcome(result, rec)
+    }
+
+    private fun rebaseWallClock(state: TimerState): TimerOutcome {
+        val session = state.session ?: return TimerOutcome(state)
+        val run = session.run as? RunState.Running ?: return TimerOutcome(state)
+        val rebased = session.copy(run = RunState.Running(run.deadline.rebasedWall(clock)))
+        return TimerOutcome(state.copy(session = rebased))
     }
 
     private fun restore(state: TimerState): TimerOutcome {
