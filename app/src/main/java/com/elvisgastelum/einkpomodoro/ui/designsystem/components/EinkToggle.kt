@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkBorder
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -28,6 +29,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 /**
  * Labeled switch with a 48 dp minimum touch target. The whole row toggles; the square indicator is
  * filled when checked. The label wraps and is never clipped. Focus is drawn by [einkBorder].
+ * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
  */
 @Composable
 fun EinkToggle(
@@ -45,7 +47,7 @@ fun EinkToggle(
         modifier = modifier
             .defaultMinSize(minWidth = EinkSize.minTouchTarget, minHeight = EinkSize.minTouchTarget)
             .background(EinkTheme.colors.background)
-            .einkBorder(interactionSource)
+            .einkBorder(interactionSource, enabled = enabled)
             .toggleable(
                 value = checked,
                 interactionSource = interactionSource,
@@ -61,14 +63,22 @@ fun EinkToggle(
         BasicText(
             text = label,
             modifier = Modifier.weight(1f),
-            style = EinkTheme.typography.body.copy(color = EinkTheme.colors.content),
+            style = EinkTheme.typography.body.copy(
+                color = EinkTheme.colors.contentFor(enabled),
+            ),
         )
         Box(
             modifier = Modifier
                 .padding(start = EinkSpacing.sm)
                 .size(EinkSize.icon)
-                .background(if (checked) EinkTheme.colors.content else EinkTheme.colors.background)
-                .border(EinkBorder.thin, EinkTheme.colors.border),
+                .background(
+                    if (checked) {
+                        EinkTheme.colors.contentFor(enabled)
+                    } else {
+                        EinkTheme.colors.background
+                    },
+                )
+                .border(EinkBorder.thin, EinkTheme.colors.borderFor(enabled)),
         )
     }
 }

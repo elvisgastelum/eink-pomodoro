@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -48,12 +49,13 @@ class EinkToggleTest {
     private fun setToggle(
         checked: Boolean = false,
         label: String = "Sound",
+        enabled: Boolean = true,
         onCheckedChange: (Boolean) -> Unit = {},
     ) {
         rule.setContent {
             EinkTheme {
                 KeyboardInputMode {
-                    EinkToggle(checked, onCheckedChange, label, Modifier.testTag(tag))
+                    EinkToggle(checked, onCheckedChange, label, Modifier.testTag(tag), enabled)
                 }
             }
         }
@@ -146,5 +148,16 @@ class EinkToggleTest {
     fun spanishStateDescription() {
         setToggle(checked = true)
         assertEquals("Activado", stateDescription())
+    }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        var changes = 0
+        setToggle(checked = true, enabled = false, onCheckedChange = { changes++ })
+        val node = rule.onNodeWithTag(tag)
+        node.assertIsNotEnabled()
+        node.performClick()
+        assertEquals("A disabled toggle must not call onCheckedChange", 0, changes)
+        assertDisabledLook(rule, node, colors)
     }
 }

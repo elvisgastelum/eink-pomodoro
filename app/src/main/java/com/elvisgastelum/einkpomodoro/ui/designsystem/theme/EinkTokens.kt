@@ -21,8 +21,13 @@ object EinkSize {
     /** Minimum touch target for any interactive element. */
     val minTouchTarget: Dp = 48.dp
     val icon: Dp = 24.dp
+    /**
+     * Diameter of the `EinkMonogram` circle. Clickable monograms keep a [minTouchTarget] touch area
+     * around it.
+     */
+    val monogram: Dp = 40.dp
 
-    val all: List<Dp> = listOf(minTouchTarget, icon)
+    val all: List<Dp> = listOf(minTouchTarget, icon, monogram)
 }
 
 /** Corner radii. Every value is a multiple of 4 dp. */
@@ -41,6 +46,12 @@ object EinkBorder {
 
     /** Reserved for the focus border drawn by components. */
     val thick: Dp = 4.dp
+
+    /**
+     * Gap between the square dots of the dotted outline drawn around disabled controls. Each dot is
+     * as long as the stroke is wide.
+     */
+    val dotGap: Dp = 4.dp
 
     val all: List<Dp> = listOf(thin, thick)
 }

@@ -152,4 +152,21 @@ class EinkListRowTest {
         assertTrue(ringIs(rule, tag, 1.dp, colors.border))
         assertTrue(ringIs(rule, tag, 3.dp, colors.background))
     }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        var clicks = 0
+        setRow(supportingText = "25 min", onClick = { clicks++ }, enabled = false)
+        val node = rule.onNodeWithTag(tag)
+        node.assertIsNotEnabled()
+        node.performClick()
+        assertEquals("A disabled row must not call onClick", 0, clicks)
+        assertDisabledLook(rule, node, colors)
+    }
+
+    @Test
+    fun disabledStaticRowShowsGrayTextAndDottedOutline() {
+        setRow(supportingText = "25 min", onClick = null, enabled = false)
+        assertDisabledLook(rule, rule.onNodeWithTag(tag), colors)
+    }
 }

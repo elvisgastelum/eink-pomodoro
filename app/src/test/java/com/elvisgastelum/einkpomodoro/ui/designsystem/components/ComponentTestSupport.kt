@@ -19,6 +19,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
+import org.junit.Assert.assertTrue
 
 /**
  * Draws the compose root view into a software bitmap. captureToImage() waits on a real draw pass,
@@ -109,4 +112,69 @@ fun ringIsNode(
         bitmap.getPixel(left + inset, midY),
         bitmap.getPixel(right - inset, midY),
     ).all { it == color.toArgb() }
+}
+
+/** Renders the root view and returns the bitmap with the bounds of [node] in it. */
+private fun renderNode(
+    rule: ComposeContentTestRule,
+    node: SemanticsNodeInteraction,
+): Pair<Bitmap, Rect> {
+    rule.waitForIdle()
+    val semantics = node.fetchSemanticsNode()
+    val view = (semantics.root as ViewRootForTest).view
+    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    view.draw(Canvas(bitmap))
+    return bitmap to semantics.boundsInRoot
+}
+
+/** Every pixel (ARGB) inside the bounds of [node]. */
+fun nodePixels(rule: ComposeContentTestRule, node: SemanticsNodeInteraction): List<Int> {
+    val (bitmap, bounds) = renderNode(rule, node)
+    val pixels = mutableListOf<Int>()
+    for (y in bounds.top.toInt() until bounds.bottom.toInt()) {
+        for (x in bounds.left.toInt() until bounds.right.toInt()) {
+            pixels += bitmap.getPixel(x, y)
+        }
+    }
+    return pixels
+}
+
+/** The full row of pixels [insetDp] below the top edge of [node], from its left to its right. */
+fun topEdgePixels(
+    rule: ComposeContentTestRule,
+    node: SemanticsNodeInteraction,
+    insetDp: Dp,
+): List<Int> {
+    val (bitmap, bounds) = renderNode(rule, node)
+    val y = bounds.top.toInt() + (insetDp.value * rule.density.density).toInt()
+    return (bounds.left.toInt() until bounds.right.toInt()).map { bitmap.getPixel(it, y) }
+}
+
+/**
+ * Asserts [node] looks disabled: no full-contrast pixel, some gray pixels, and a dotted outline
+ * (the top edge alternates between the disabled gray and the background).
+ */
+fun assertDisabledLook(
+    rule: ComposeContentTestRule,
+    node: SemanticsNodeInteraction,
+    colors: EinkColors,
+) {
+    val pixels = nodePixels(rule, node)
+    assertTrue(
+        "A disabled node must not draw any full-contrast content pixel",
+        pixels.none { it == colors.content.toArgb() },
+    )
+    assertTrue(
+        "A disabled node must draw at least one disabled gray pixel",
+        pixels.any { it == colors.disabled.toArgb() },
+    )
+    val edge = topEdgePixels(rule, node, 1.dp)
+    assertTrue(
+        "The disabled outline must contain disabled gray dots",
+        edge.any { it == colors.disabled.toArgb() },
+    )
+    assertTrue(
+        "The disabled outline must be dotted, with background gaps between the dots",
+        edge.any { it == colors.background.toArgb() },
+    )
 }

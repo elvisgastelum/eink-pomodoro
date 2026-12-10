@@ -62,6 +62,7 @@ class EinkStepperTest {
         range: IntRange = 0..10,
         step: Int = 1,
         label: String = "Minutes",
+        enabled: Boolean = true,
         onChange: (Int) -> Unit = {},
     ) {
         rule.setContent {
@@ -74,6 +75,7 @@ class EinkStepperTest {
                         label = label,
                         range = range,
                         step = step,
+                        enabled = enabled,
                         modifier = Modifier.testTag(root),
                     )
                 }
@@ -282,5 +284,37 @@ class EinkStepperTest {
         setStepper(label = "Minutos")
         rule.onNode(hasContentDescription("Aumentar Minutos")).assertExists()
         rule.onNode(hasContentDescription("Disminuir Minutos")).assertExists()
+    }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        var changes = 0
+        setStepper(enabled = false, onChange = { changes++ })
+        decreaseNode().assertIsNotEnabled()
+        increaseNode().assertIsNotEnabled()
+        decreaseNode().performClick()
+        increaseNode().performClick()
+        assertEquals("A disabled stepper must not call onValueChange", 0, changes)
+        assertDisabledLook(rule, decreaseNode(), colors)
+        assertDisabledLook(rule, increaseNode(), colors)
+        val valuePixels = nodePixels(rule, valueNode())
+        assertTrue(
+            "The disabled value text must not use the content color",
+            valuePixels.none { it == colors.content.toArgb() },
+        )
+        assertTrue(
+            "The disabled value text must use the disabled color",
+            valuePixels.any { it == colors.disabled.toArgb() },
+        )
+    }
+
+    @Test
+    fun stepButtonAtItsBoundLooksDisabled() {
+        setStepper(initial = 0, range = 0..10)
+        assertDisabledLook(rule, decreaseNode(), colors)
+        assertTrue(
+            "The increase button must keep its solid ring",
+            buttonRingIs(increaseNode(), 1.dp, colors.border),
+        )
     }
 }
