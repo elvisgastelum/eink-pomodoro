@@ -2,6 +2,8 @@ package com.elvisgastelum.einkpomodoro.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.elvisgastelum.einkpomodoro.R
+import com.elvisgastelum.einkpomodoro.data.portability.DataTransfer
+import com.elvisgastelum.einkpomodoro.data.portability.ExportResult
+import com.elvisgastelum.einkpomodoro.data.portability.ImportResult
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
@@ -47,6 +52,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import java.io.IOException
+import java.time.LocalDate
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 private const val MAX_WORK_MINUTES = 180
@@ -60,12 +67,14 @@ internal fun SettingsContent(
     permissionStatus: PermissionStatus,
     hasVibrator: Boolean,
     navigate: (String) -> Unit,
+    dataTransfer: DataTransfer? = null,
 ) {
     val settingsFlow = remember(store) { store.settings }
     val settings by settingsFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     var writeFailed by remember { mutableStateOf(false) }
     var openFailed by remember { mutableStateOf(false) }
+    var transferMessage by remember { mutableStateOf<String?>(null) }
 
     /** Runs one write off the click; a failure shows the banner and never propagates. */
     fun write(block: suspend SettingsStore.() -> Unit) {
@@ -98,6 +107,14 @@ internal fun SettingsContent(
                 onAction = { openFailed = false },
             )
         }
+        transferMessage?.let { message ->
+            EinkBanner(
+                message = message,
+                modifier = Modifier.padding(start = EinkSpacing.lg, top = EinkSpacing.lg, end = EinkSpacing.lg),
+                actionLabel = stringResource(R.string.portability_dismiss),
+                onAction = { transferMessage = null },
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -125,6 +142,9 @@ internal fun SettingsContent(
                 DisplaySection(current, ::write)
                 AlertsSection(current, hasVibrator, ::write)
                 PermissionsSection(permissionStatus, onOpenFailed = { openFailed = true })
+                if (dataTransfer != null) {
+                    DataSection(dataTransfer, onMessage = { transferMessage = it })
+                }
             }
         }
     }
@@ -252,6 +272,95 @@ private fun PermissionsSection(permissionStatus: PermissionStatus, onOpenFailed:
             onClick = { openSystemSettings(context, permissionStatus, permission, onOpenFailed) },
         )
     }
+}
+
+/** Export and import rows that hand a picked document to [dataTransfer] and report through [onMessage]. */
+@Composable
+private fun DataSection(dataTransfer: DataTransfer, onMessage: (String) -> Unit) {
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<Int?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null && busy == null) {
+            busy = R.string.portability_exporting
+            scope.launch {
+                val message = try {
+                    when (val result = dataTransfer.exportTo(uri)) {
+                        is ExportResult.Exported -> resources.getString(
+                            R.string.portability_export_success,
+                            result.labelCount,
+                            result.sessionCount,
+                        )
+                        ExportResult.Failed -> resources.getString(R.string.portability_export_failed)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    resources.getString(R.string.portability_export_failed)
+                } finally {
+                    busy = null
+                }
+                onMessage(message)
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && busy == null) {
+            busy = R.string.portability_importing
+            scope.launch {
+                val message = try {
+                    importMessage(resources, dataTransfer.importFrom(uri))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    resources.getString(R.string.portability_import_read_failed)
+                } finally {
+                    busy = null
+                }
+                onMessage(message)
+            }
+        }
+    }
+
+    Heading(stringResource(R.string.portability_heading))
+    EinkListRow(
+        title = stringResource(R.string.portability_export_title),
+        supportingText = stringResource(
+            if (busy == R.string.portability_exporting) R.string.portability_exporting else R.string.portability_export_supporting,
+        ),
+        enabled = busy == null,
+        onClick = { if (busy == null) exportLauncher.launch("eink-pomodoro-${LocalDate.now()}.json") },
+    )
+    EinkListRow(
+        title = stringResource(R.string.portability_import_title),
+        supportingText = stringResource(
+            if (busy == R.string.portability_importing) R.string.portability_importing else R.string.portability_import_supporting,
+        ),
+        enabled = busy == null,
+        onClick = {
+            if (busy == null) {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            }
+        },
+    )
+}
+
+private fun importMessage(resources: android.content.res.Resources, result: ImportResult): String = when (result) {
+    is ImportResult.Imported -> resources.getString(
+        R.string.portability_import_success,
+        result.sessionsAdded,
+        result.labelsAdded,
+        result.sessionsSkipped,
+    )
+    is ImportResult.UnsupportedVersion ->
+        resources.getString(R.string.portability_import_unsupported_version, result.version)
+    ImportResult.Invalid -> resources.getString(R.string.portability_import_invalid)
+    ImportResult.TooLarge -> resources.getString(R.string.portability_import_too_large)
+    ImportResult.ReadFailed -> resources.getString(R.string.portability_import_read_failed)
+    ImportResult.WriteFailed -> resources.getString(R.string.portability_import_write_failed)
 }
 
 private fun openSystemSettings(

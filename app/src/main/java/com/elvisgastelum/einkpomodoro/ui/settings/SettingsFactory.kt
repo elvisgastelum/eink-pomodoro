@@ -1,6 +1,8 @@
 package com.elvisgastelum.einkpomodoro.ui.settings
 
 import com.elvisgastelum.einkpomodoro.alerts.vibratorCapability
+import com.elvisgastelum.einkpomodoro.data.portability.DataTransfer
+import com.elvisgastelum.einkpomodoro.data.portability.dataTransfer
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
@@ -53,6 +55,7 @@ internal class SettingsDependencies(
     val store: SettingsStore,
     val permissionStatus: PermissionStatus,
     val hasVibrator: Boolean,
+    val dataTransfer: DataTransfer,
 )
 
 /** Builds the settings screen's collaborators from the container's base pieces. */
@@ -60,4 +63,5 @@ internal fun settingsDependencies(container: AppContainer): SettingsDependencies
     store = RepositorySettingsStore(container.settingsRepository),
     permissionStatus = permissionStatus(container),
     hasVibrator = vibratorCapability(container).hasVibrator,
+    dataTransfer = dataTransfer(container),
 )

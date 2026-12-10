@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portability_heading">Data</string>
+    <string name="portability_export_title">Export data</string>
+    <string name="portability_export_supporting">Save labels, sessions and settings to a file</string>
+    <string name="portability_import_title">Import data</string>
+    <string name="portability_import_supporting">Add labels and sessions from an exported file</string>
+    <string name="portability_exporting">Exporting…</string>
+    <string name="portability_importing">Importing…</string>
+    <string name="portability_dismiss">Dismiss</string>
+    <!-- %1$d is a number of labels, %2$d a number of sessions. -->
+    <string name="portability_export_success">Exported %1$d labels and %2$d sessions</string>
+    <string name="portability_export_failed">Could not save the file. Nothing was exported.</string>
+    <!-- %1$d new sessions, %2$d new labels, %3$d sessions that already existed. -->
+    <string name="portability_import_success">Imported %1$d new sessions and %2$d new labels. %3$d sessions were already here.</string>
+    <!-- %1$d is the file's version number. -->
+    <string name="portability_import_unsupported_version">This file is from a newer or unknown version (%1$d) and was not imported.</string>
+    <string name="portability_import_invalid">This file is not a valid export. Nothing was imported.</string>
+    <string name="portability_import_too_large">This file is too large to import. Nothing was imported.</string>
+    <string name="portability_import_read_failed">Could not read the file. Nothing was imported.</string>
+    <string name="portability_import_write_failed">Could not save the imported data. Nothing was imported.</string>
+</resources>

@@ -13,5 +13,5 @@ import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 @Composable
 fun SettingsScreen(container: AppContainer, navigate: (route: String) -> Unit) {
     val deps = remember(container) { settingsDependencies(container) }
-    SettingsContent(deps.store, deps.permissionStatus, deps.hasVibrator, navigate)
+    SettingsContent(deps.store, deps.permissionStatus, deps.hasVibrator, navigate, deps.dataTransfer)
 }
