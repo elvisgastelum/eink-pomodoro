@@ -3,8 +3,8 @@ package com.elvisgastelum.einkpomodoro.data.portability
 import com.elvisgastelum.einkpomodoro.data.labels.labelNameKey
 import com.elvisgastelum.einkpomodoro.data.labels.normalizeLabelName
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
@@ -20,6 +20,10 @@ sealed interface DecodeResult {
     data object Invalid : DecodeResult
 }
 
+/** Reads only the version, so a file of another version never builds a full tree. */
+@Serializable
+private class VersionProbe(val schemaVersion: JsonPrimitive)
+
 /** Encodes and decodes the versioned export file, validating everything before it is returned. */
 object PortabilityCodec {
     private val json = Json {
@@ -28,30 +32,23 @@ object PortabilityCodec {
         encodeDefaults = true
     }
 
-    // Same caps as the settings screen steppers (ui/settings/SettingsContent.kt, private there).
-    private const val MAX_WORK_MINUTES = 180
-    private const val MAX_BREAK_MINUTES = 60
-    private const val MAX_INTERVAL = 12
-
     /** Encodes [data] as JSON. */
     fun encode(data: PortableData): String = json.encodeToString(PortableData.serializer(), data)
 
     /** Decodes and validates [text]; see [DecodeResult]. */
     fun decode(text: String): DecodeResult {
-        val root = try {
-            json.parseToJsonElement(text)
+        val primitive = try {
+            json.decodeFromString(VersionProbe.serializer(), text).schemaVersion
         } catch (_: SerializationException) {
             return DecodeResult.Invalid
         } catch (_: IllegalArgumentException) {
             return DecodeResult.Invalid
         }
-        val versionElement = (root as? JsonObject)?.get("schemaVersion")
-        val primitive = versionElement as? JsonPrimitive ?: return DecodeResult.Invalid
         if (primitive.isString) return DecodeResult.Invalid
         val version = primitive.intOrNull ?: return DecodeResult.Invalid
         if (version != PORTABLE_SCHEMA_VERSION) return DecodeResult.UnsupportedVersion(version)
         val data = try {
-            json.decodeFromJsonElement(PortableData.serializer(), root)
+            json.decodeFromString(PortableData.serializer(), text)
         } catch (_: SerializationException) {
             return DecodeResult.Invalid
         } catch (_: IllegalArgumentException) {
@@ -77,10 +74,8 @@ object PortabilityCodec {
         if (!sessionsOk) return false
 
         val s = data.settings
-        return s.workMinutes in 1..MAX_WORK_MINUTES &&
-            s.shortBreakMinutes in 1..MAX_BREAK_MINUTES &&
-            s.longBreakMinutes in 1..MAX_BREAK_MINUTES &&
-            s.longBreakInterval in 1..MAX_INTERVAL &&
+        // Only positive, like SettingsRepository: the steppers keep larger stored values.
+        return s.workMinutes > 0 && s.shortBreakMinutes > 0 && s.longBreakMinutes > 0 && s.longBreakInterval > 0 &&
             (s.lastUsedLabelUuid == null || s.lastUsedLabelUuid in known)
     }
 }

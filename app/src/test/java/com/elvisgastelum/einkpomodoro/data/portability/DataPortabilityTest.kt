@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.data.db.PomodoroDatabase
+import com.elvisgastelum.einkpomodoro.data.db.SessionDao
 import com.elvisgastelum.einkpomodoro.data.db.SessionEntity
 import com.elvisgastelum.einkpomodoro.data.db.SessionPhase
 import com.elvisgastelum.einkpomodoro.data.db.SessionStatus
@@ -196,9 +197,6 @@ class DataPortabilityTest {
             "zero planned" to valid.replace("\"plannedMs\":2000", "\"plannedMs\":0"),
             "negative focused" to valid.replace("\"focusedMs\":1500", "\"focusedMs\":-1"),
             "zero work minutes" to valid.replace("\"workMinutes\":30", "\"workMinutes\":0"),
-            "work over cap" to valid.replace("\"workMinutes\":30", "\"workMinutes\":181"),
-            "break over cap" to valid.replace("\"shortBreakMinutes\":5", "\"shortBreakMinutes\":61"),
-            "interval over cap" to valid.replace("\"longBreakInterval\":4", "\"longBreakInterval\":13"),
             "unknown theme" to valid.replace("\"Dark\"", "\"Purple\""),
             "unknown label uuid" to valid.replace("\"labelUuid\":\"l1\"", "\"labelUuid\":\"nope\""),
             "unknown last used" to valid.replace("\"lastUsedLabelUuid\":\"l1\"", "\"lastUsedLabelUuid\":\"nope\""),
@@ -307,6 +305,44 @@ class DataPortabilityTest {
         assertEquals(emptyList<LabelEntity>(), labelsB())
         assertEquals(emptyList<SessionEntity>(), sessionsB())
         assertEquals(before, settingsC.settings.first())
+    }
+
+    @Test
+    fun settingsAboveStepperDefaultsRoundTrip() = runTest {
+        settingsA.setWorkMinutes(200)
+        settingsA.setLongBreakInterval(13)
+        val out = ByteArrayOutputStream()
+        portabilityA.export(out)
+
+        val result = portabilityB.import(ByteArrayInputStream(out.toByteArray()))
+
+        assertEquals(ImportResult.Imported(0, 0, 0, 0), result)
+        val imported = settingsB.settings.first()
+        assertEquals(200, imported.workMinutes)
+        assertEquals(13, imported.longBreakInterval)
+    }
+
+    @Test
+    fun databaseFailureAfterSettingsAppliedRestoresSettingsAndDatabase() = runTest {
+        settingsB.setWorkMinutes(11)
+        val before = settingsB.settings.first()
+        val realDao = dbB.sessionDao()
+        val failingDao = object : SessionDao by realDao {
+            override suspend fun runInTransaction(block: suspend () -> Unit) {
+                realDao.runInTransaction {
+                    block()
+                    throw IllegalStateException("commit failed")
+                }
+            }
+        }
+        val portability = DataPortability(dbB.labelDao(), failingDao, settingsB, clock)
+
+        val result = portability.import(ByteArrayInputStream(json().toByteArray()))
+
+        assertEquals(ImportResult.WriteFailed, result)
+        assertEquals(emptyList<LabelEntity>(), labelsB())
+        assertEquals(emptyList<SessionEntity>(), sessionsB())
+        assertEquals(before, settingsB.settings.first())
     }
 
     @Test

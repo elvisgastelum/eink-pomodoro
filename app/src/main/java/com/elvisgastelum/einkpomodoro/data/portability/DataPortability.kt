@@ -111,9 +111,20 @@ class DataPortability(
             // Leaving the screen must not cancel the write midway.
             withContext(NonCancellable + ioDispatcher) {
                 withLabelWriteLock {
-                    var result: ImportResult.Imported? = null
-                    sessionDao.runInTransaction { result = merge(data) }
-                    result ?: ImportResult.WriteFailed
+                    // Settings live outside Room, so a failed commit must put them back by hand.
+                    val snapshot = settingsRepository.settings.first()
+                    try {
+                        var result: ImportResult.Imported? = null
+                        sessionDao.runInTransaction { result = merge(data) }
+                        result ?: ImportResult.WriteFailed
+                    } catch (e: Throwable) {
+                        try {
+                            restoreSettings(snapshot)
+                        } catch (_: Exception) {
+                            // Nothing more can be done; the original failure is the one to report.
+                        }
+                        throw e
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -260,29 +271,18 @@ class DataPortability(
     }
 
     private suspend fun applySettings(s: PortableSettings, lastUsedLabelId: Long?) {
-        val snapshot = settingsRepository.settings.first()
-        try {
-            settingsRepository.setWorkMinutes(s.workMinutes)
-            settingsRepository.setShortBreakMinutes(s.shortBreakMinutes)
-            settingsRepository.setLongBreakMinutes(s.longBreakMinutes)
-            settingsRepository.setLongBreakInterval(s.longBreakInterval)
-            settingsRepository.setDisplayCadence(s.displayCadence)
-            settingsRepository.setTheme(s.theme)
-            settingsRepository.setKeepScreenOn(s.keepScreenOn)
-            settingsRepository.setSoundEnabled(s.soundEnabled)
-            settingsRepository.setVibrationEnabled(s.vibrationEnabled)
-            settingsRepository.setFullScreenAlertEnabled(s.fullScreenAlertEnabled)
-            settingsRepository.setAutoStartEnabled(s.autoStartEnabled)
-            settingsRepository.setLastUsedLabelId(lastUsedLabelId)
-        } catch (e: Throwable) {
-            // Best effort: the database rolls back when this rethrows, so put the settings back too.
-            try {
-                restoreSettings(snapshot)
-            } catch (_: Exception) {
-                // Nothing more can be done; the original failure is the one to report.
-            }
-            throw e
-        }
+        settingsRepository.setWorkMinutes(s.workMinutes)
+        settingsRepository.setShortBreakMinutes(s.shortBreakMinutes)
+        settingsRepository.setLongBreakMinutes(s.longBreakMinutes)
+        settingsRepository.setLongBreakInterval(s.longBreakInterval)
+        settingsRepository.setDisplayCadence(s.displayCadence)
+        settingsRepository.setTheme(s.theme)
+        settingsRepository.setKeepScreenOn(s.keepScreenOn)
+        settingsRepository.setSoundEnabled(s.soundEnabled)
+        settingsRepository.setVibrationEnabled(s.vibrationEnabled)
+        settingsRepository.setFullScreenAlertEnabled(s.fullScreenAlertEnabled)
+        settingsRepository.setAutoStartEnabled(s.autoStartEnabled)
+        settingsRepository.setLastUsedLabelId(lastUsedLabelId)
     }
 
     private suspend fun restoreSettings(s: Settings) {
