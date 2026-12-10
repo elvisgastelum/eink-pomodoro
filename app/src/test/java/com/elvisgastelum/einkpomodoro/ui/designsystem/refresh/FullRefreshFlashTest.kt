@@ -18,6 +18,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -200,5 +202,28 @@ class FullRefreshFlashTest {
         assertEquals(white, centrePixel())
         advance(160)
         assertEquals(grey, centrePixel())
+    }
+
+    @Test
+    fun contentInsideHostReadsTheHostController() {
+        var seen: RefreshController? = null
+        rule.setContent {
+            controller = rememberRefreshController()
+            FullRefreshFlash(controller) {
+                seen = LocalRefreshController.current
+            }
+        }
+        rule.waitForIdle()
+        assertSame(controller, seen)
+    }
+
+    @Test
+    fun outsideAnyHostTheLocalIsNull() {
+        var seen: RefreshController? = RefreshController { true }
+        rule.setContent {
+            seen = LocalRefreshController.current
+        }
+        rule.waitForIdle()
+        assertNull(seen)
     }
 }

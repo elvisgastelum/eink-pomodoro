@@ -38,10 +38,12 @@ import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerSettings
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
+import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -316,7 +318,9 @@ class TimerContentTest {
                 snapshotFlow { controller.phase }.collect { if (it == RefreshPhase.Black) blackCount++ }
             }
             EinkTheme {
-                TimerContent(state, settings, clock, { commands += it }, { navigated += it }, refreshController = controller)
+                FullRefreshFlash(controller) {
+                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                }
             }
         }
         advanceFrames(500)
@@ -345,6 +349,18 @@ class TimerContentTest {
         rule.onNodeWithText("Clean screen").performClick()
         advanceFrames(500)
         assertEquals(1, blackCount)
+    }
+
+    @Test
+    fun cleanScreenWithoutHostDoesNotCrash() {
+        state = TimerState()
+        rule.setContent {
+            EinkTheme {
+                TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+            }
+        }
+        rule.onNodeWithText("Clean screen").performClick()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -384,7 +400,9 @@ class TimerContentTest {
                 snapshotFlow { controller.phase }.collect { if (it == RefreshPhase.Black) blackCount++ }
             }
             EinkTheme {
-                TimerContent(state, settings, clock, { commands += it }, { navigated += it }, refreshController = controller)
+                FullRefreshFlash(controller) {
+                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                }
             }
         }
         advanceFrames(500)
