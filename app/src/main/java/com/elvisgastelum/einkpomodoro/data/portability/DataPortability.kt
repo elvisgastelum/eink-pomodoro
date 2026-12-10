@@ -7,6 +7,7 @@ import com.elvisgastelum.einkpomodoro.data.db.SessionEntity
 import com.elvisgastelum.einkpomodoro.data.labels.labelNameKey
 import com.elvisgastelum.einkpomodoro.data.labels.normalizeLabelName
 import com.elvisgastelum.einkpomodoro.data.labels.withLabelWriteLock
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.domain.clock.Clock
@@ -204,6 +205,7 @@ class DataPortability(
                 fullScreenAlertEnabled = settings.fullScreenAlertEnabled,
                 autoStartEnabled = settings.autoStartEnabled,
                 lastUsedLabelUuid = settings.lastUsedLabelId?.let(uuidById::get),
+                doubleTapAction = settings.doubleTapAction.key,
             ),
         )
     }
@@ -277,6 +279,7 @@ class DataPortability(
         settingsRepository.setLongBreakInterval(s.longBreakInterval)
         settingsRepository.setDisplayCadence(s.displayCadence)
         settingsRepository.setTheme(s.theme)
+        settingsRepository.setDoubleTapAction(DoubleTapAction.fromKey(s.doubleTapAction))
         settingsRepository.setKeepScreenOn(s.keepScreenOn)
         settingsRepository.setSoundEnabled(s.soundEnabled)
         settingsRepository.setVibrationEnabled(s.vibrationEnabled)
@@ -292,6 +295,7 @@ class DataPortability(
         settingsRepository.setLongBreakInterval(s.longBreakInterval)
         settingsRepository.setDisplayCadence(s.displayCadence)
         settingsRepository.setTheme(s.theme)
+        settingsRepository.setDoubleTapAction(s.doubleTapAction)
         settingsRepository.setKeepScreenOn(s.keepScreenOn)
         settingsRepository.setSoundEnabled(s.soundEnabled)
         settingsRepository.setVibrationEnabled(s.vibrationEnabled)

@@ -23,6 +23,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
@@ -79,6 +80,8 @@ private class FakeSettingsStore(initial: Settings = Settings.DEFAULT) : Settings
     override suspend fun setDisplayCadence(value: DisplayCadence) =
         record("cadence", value) { it.copy(displayCadence = value) }
     override suspend fun setTheme(value: ThemeMode) = record("theme", value) { it.copy(theme = value) }
+    override suspend fun setDoubleTapAction(value: DoubleTapAction) =
+        record("doubleTap", value) { it.copy(doubleTapAction = value) }
     override suspend fun setKeepScreenOn(value: Boolean) =
         record("keepScreenOn", value) { it.copy(keepScreenOn = value) }
     override suspend fun setSoundEnabled(value: Boolean) =

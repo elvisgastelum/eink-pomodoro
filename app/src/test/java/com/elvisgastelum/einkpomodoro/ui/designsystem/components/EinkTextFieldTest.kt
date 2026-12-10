@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -251,5 +252,30 @@ class EinkTextFieldTest {
         assertTrue("column must grow with font scale: $normal -> $large", large > normal)
         rule.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag(tag)))
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        val changes = mutableListOf<String>()
+        setField(
+            initial = "Work",
+            errorMessage = "Name is taken",
+            enabled = false,
+            onValueChange = { changes += it },
+        )
+        field().assertIsNotEnabled()
+        // A disabled field exposes no SetText action, so nothing can type into it.
+        assertNull(
+            "A disabled field must not accept input",
+            field().fetchSemanticsNode().config.getOrNull(SemanticsActions.SetText),
+        )
+        assertTrue(changes.isEmpty())
+        assertDisabledLook(rule, field(), colors)
+        // The label and error texts sit outside the outline, so only the colors are checked.
+        val pixels = nodePixels(rule, rule.onNodeWithTag(tag))
+        assertTrue(
+            "No pixel of a disabled control may use the content color",
+            pixels.none { it == colors.content.toArgb() },
+        )
     }
 }

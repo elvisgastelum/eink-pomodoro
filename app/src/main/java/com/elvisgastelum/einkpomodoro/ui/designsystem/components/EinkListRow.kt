@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -24,6 +25,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * Full-width row with a title, optional supporting text and an optional [trailing] slot. Clickable
  * when [onClick] is set (and [enabled]); otherwise it is a static row whose texts are read
  * together. Text wraps and is never clipped. Focus is drawn by [einkBorder].
+ * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
+ * Content passed in the [trailing] slot is not recolored; it must handle [enabled] itself.
  */
 @Composable
 fun EinkListRow(
@@ -39,7 +42,7 @@ fun EinkListRow(
         .fillMaxWidth()
         .defaultMinSize(minHeight = EinkSize.minTouchTarget)
         .background(EinkTheme.colors.background)
-        .einkBorder(interactionSource)
+        .einkBorder(interactionSource, enabled = enabled)
     val interactive = if (onClick != null) {
         base.clickable(
             interactionSource = interactionSource,
@@ -58,12 +61,16 @@ fun EinkListRow(
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
                 text = title,
-                style = EinkTheme.typography.body.copy(color = EinkTheme.colors.content),
+                style = EinkTheme.typography.body.copy(
+                    color = EinkTheme.colors.contentFor(enabled),
+                ),
             )
             if (supportingText != null) {
                 BasicText(
                     text = supportingText,
-                    style = EinkTheme.typography.caption.copy(color = EinkTheme.colors.content),
+                    style = EinkTheme.typography.caption.copy(
+                        color = EinkTheme.colors.contentFor(enabled),
+                    ),
                 )
             }
         }

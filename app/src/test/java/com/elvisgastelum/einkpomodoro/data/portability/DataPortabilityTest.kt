@@ -12,6 +12,7 @@ import com.elvisgastelum.einkpomodoro.data.db.SessionEntity
 import com.elvisgastelum.einkpomodoro.data.db.SessionPhase
 import com.elvisgastelum.einkpomodoro.data.db.SessionStatus
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
@@ -29,6 +30,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -372,6 +376,87 @@ class DataPortabilityTest {
         assertTrue(text.contains("\"schemaVersion\":1"))
         assertTrue(!text.contains("onboarding"))
         assertTrue(!text.contains("lastUsedLabelId"))
+    }
+
+    @Test
+    fun exportCarriesTheDoubleTapActionKey() = runTest {
+        settingsA.setDoubleTapAction(DoubleTapAction.OpenStats)
+        val out = ByteArrayOutputStream()
+        portabilityA.export(out)
+        val root = Json.parseToJsonElement(out.toString(Charsets.UTF_8)).jsonObject
+        val settings = root.getValue("settings").jsonObject
+        assertEquals("open_stats", settings.getValue("doubleTapAction").jsonPrimitive.content)
+    }
+
+    @Test
+    fun doubleTapActionRoundTrips() = runTest {
+        settingsA.setDoubleTapAction(DoubleTapAction.OpenLabels)
+        val out = ByteArrayOutputStream()
+        portabilityA.export(out)
+        settingsB.setDoubleTapAction(DoubleTapAction.Off)
+
+        val result = portabilityB.import(ByteArrayInputStream(out.toByteArray()))
+
+        assertEquals(ImportResult.Imported(0, 0, 0, 0), result)
+        assertEquals(DoubleTapAction.OpenLabels, settingsB.settings.first().doubleTapAction)
+    }
+
+    @Test
+    fun importWithoutDoubleTapActionFieldAppliesDefault() = runTest {
+        settingsB.setDoubleTapAction(DoubleTapAction.OpenStats)
+        // SETTINGS is an old v1 export: it has no doubleTapAction key.
+        assertTrue(!SETTINGS.contains("doubleTapAction"))
+
+        val result = importText(json())
+
+        assertEquals(ImportResult.Imported(1, 0, 1, 0), result)
+        assertEquals(DoubleTapAction.RefreshScreen, settingsB.settings.first().doubleTapAction)
+    }
+
+    @Test
+    fun importWithUnknownDoubleTapActionAppliesDefault() = runTest {
+        settingsB.setDoubleTapAction(DoubleTapAction.OpenStats)
+        val text = json().replace(
+            "\"autoStartEnabled\":false,",
+            "\"autoStartEnabled\":false,\"doubleTapAction\":\"fly_to_moon\",",
+        )
+        assertTrue(text.contains("fly_to_moon"))
+
+        val result = importText(text)
+
+        assertEquals(ImportResult.Imported(1, 0, 1, 0), result)
+        assertEquals(DoubleTapAction.RefreshScreen, settingsB.settings.first().doubleTapAction)
+    }
+
+    @Test
+    fun importWithNullDoubleTapActionAppliesDefault() = runTest {
+        settingsB.setDoubleTapAction(DoubleTapAction.OpenStats)
+        val text = json().replace("\"autoStartEnabled\":false,", "\"autoStartEnabled\":false,\"doubleTapAction\":null,")
+        assertTrue(text.contains("\"doubleTapAction\":null"))
+
+        val result = importText(text)
+
+        assertEquals(ImportResult.Imported(1, 0, 1, 0), result)
+        assertEquals(DoubleTapAction.RefreshScreen, settingsB.settings.first().doubleTapAction)
+    }
+
+    @Test
+    fun failingSettingWriteRestoresDoubleTapAction() = runTest {
+        val inner = dataStore("d.preferences_pb")
+        // Call 8 is setKeepScreenOn, the first write after setDoubleTapAction (call 7), so the
+        // failure hits once the import has already overwritten OpenSettings with RefreshScreen.
+        val failing = FailingDataStore(inner, failOnCall = 8)
+        val settingsD = SettingsRepository(failing)
+        settingsD.setDoubleTapAction(DoubleTapAction.OpenSettings)
+        val before = settingsD.settings.first()
+        failing.calls.set(0)
+        val portability = DataPortability(dbB.labelDao(), dbB.sessionDao(), settingsD, clock)
+
+        val result = portability.import(ByteArrayInputStream(json().toByteArray()))
+
+        assertEquals(ImportResult.WriteFailed, result)
+        assertEquals(DoubleTapAction.OpenSettings, settingsD.settings.first().doubleTapAction)
+        assertEquals(before, settingsD.settings.first())
     }
 
     private class FailingDataStore(
