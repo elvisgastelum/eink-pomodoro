@@ -33,7 +33,8 @@ import kotlinx.coroutines.flow.flowOf
  * The timer screen (route [Routes.TIMER]): shows the current session and sends commands to the
  * timer service. Before a work session it offers an optional label pick, and it shows a banner
  * while notifications are denied. Shortcut requests from [LocalTimerShortcuts] run through the same
- * path as the buttons once the screen has loaded.
+ * path as the buttons once the screen has loaded. The footer names the session's label, archived
+ * or not.
  */
 @Composable
 fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
@@ -41,6 +42,7 @@ fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
     val timerFlow = remember(container) { container.timerRepository.state }
     val settingsFlow = remember(container) { container.settingsRepository.settings }
     val labelsFlow = remember(container) { container.labelDao.observeActive() }
+    val allLabelsFlow = remember(container) { container.labelDao.observeAll() }
     val defaultFlow = remember(container) { container.timerRepository.defaultLabelId }
     val permissions = remember(container) { permissionStatus(container) }
     TimerScreen(
@@ -50,6 +52,7 @@ fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
         onCommand = { context.startForegroundService(it.intent(context)) },
         navigate = navigate,
         activeLabels = labelsFlow,
+        allLabels = allLabelsFlow,
         defaultLabelId = defaultFlow,
         onStart = { context.startForegroundService(TimerServiceIntents.start(context, it)) },
         permissionStatus = permissions,
@@ -65,6 +68,7 @@ internal fun TimerScreen(
     navigate: (String) -> Unit,
     refreshController: RefreshController? = LocalRefreshController.current,
     activeLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
+    allLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
     defaultLabelId: Flow<Long?> = flowOf(null),
     onStart: (LabelChoice) -> Unit = { onCommand(TimerCommand.Start) },
     permissionStatus: PermissionStatus? = null,
@@ -114,6 +118,10 @@ internal fun TimerScreen(
     // A request the screen could not run before leaving is dropped, never replayed on a later visit.
     DisposableEffect(shortcuts) { onDispose { shortcuts?.take() } }
 
+    // Includes archived labels, so a running session keeps showing the name of its label.
+    val labels by allLabels.collectAsStateWithLifecycle(initialValue = emptyList())
+    val labelName = state?.session?.labelId?.let { id -> labels.firstOrNull { it.id == id }?.name }
+
     TimerContent(
         state = state,
         settings = currentSettings,
@@ -121,6 +129,7 @@ internal fun TimerScreen(
         onCommand = handleCommand,
         navigate = navigate,
         refreshController = refreshController,
+        labelName = labelName,
         notices = { if (permissionStatus != null) NotificationsNotice(permissionStatus) },
     )
 

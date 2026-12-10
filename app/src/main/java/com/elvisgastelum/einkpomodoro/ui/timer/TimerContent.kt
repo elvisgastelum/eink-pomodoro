@@ -1,13 +1,16 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -21,10 +24,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -32,8 +39,10 @@ import com.elvisgastelum.einkpomodoro.domain.clock.Clock
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.rememberEinkPagedState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.LocalRefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
@@ -54,23 +63,51 @@ internal const val TIMER_LAST_MINUTE_TAG = "timer_last_minute"
 /** The digits stop growing above this font scale, so they never overflow the screen. */
 internal const val MAX_DIGIT_FONT_SCALE = 1.5f
 
-private const val DIGIT_BASE_DP = 64f
-private const val DIGIT_LINE_HEIGHT_RATIO = 72f / 64f
 private const val MINUTE_MS = 60_000L
+private const val MIN_DIGIT_SP = 32
 
 // Sentinels for the last session key seen by the flash effect.
 private const val KEY_NOT_SEEN = "\u0000not-seen"
 private const val KEY_IDLE = "\u0000idle"
 
+private class HomeMenuItem(
+    val key: String,
+    val textRes: Int,
+    val onClick: () -> Unit,
+)
+
+// The full list of menu labels, so a row's monogram never changes between timer states.
+private val MENU_TEXTS = listOf(
+    R.string.timer_start,
+    R.string.timer_pause,
+    R.string.timer_resume,
+    R.string.timer_skip,
+    R.string.timer_reset,
+    R.string.nav_open_labels,
+    R.string.nav_open_stats,
+    R.string.nav_open_settings,
+    R.string.timer_clean_screen,
+)
+
 /**
- * Stateless body of the timer screen.
+ * Stateless body of the timer screen: an inkOS-style home inside a paged layout, so it never
+ * scrolls. The first page holds the title, the clock, the date and battery line and the menu rows;
+ * rows that do not fit flow onto more pages. [notices] sit after the Settings row and before the
+ * Clean screen row. The phase, status and label sit in a fixed footer under the pages. A session change brings the user back to the first page.
  *
  * @param state the timer state, or null while it loads.
- * @param settings the settings, or null while they load. Digits and controls wait for both.
+ * @param settings the settings, or null while they load. The clock, the timer rows and the footer
+ *   wait for both.
  * @param refreshController requests flashes from the app-wide host; null outside a host, then
  *   requests are skipped.
- * @param notices extra banners shown under the title.
+ * @param labelName name of the running session's label, shown in the footer; null for none.
+ * @param batteryLevel source of the battery charge for the meta line.
+ * @param notices extra banners shown after the Settings row and before the Clean screen row.
+ *   Navigation stays above them so Labels, Stats and Settings stay on the first page, and the banner
+ *   comes before the Clean screen utility row so it reaches the first page more often on
+ *   mid-size screens.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TimerContent(
     state: TimerState?,
@@ -80,132 +117,115 @@ internal fun TimerContent(
     navigate: (String) -> Unit,
     modifier: Modifier = Modifier,
     refreshController: RefreshController? = LocalRefreshController.current,
+    labelName: String? = null,
+    batteryLevel: BatteryLevelSource = rememberBatteryLevelSource(),
     notices: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val pagedState = rememberEinkPagedState()
     FlashOnSessionChange(
         loaded = state != null,
         sessionKey = state?.session?.uuid,
         controller = refreshController,
+        pagedState = pagedState,
     )
+    val content = EinkTheme.colors.content
+    val typography = EinkTheme.typography
+    val session = state?.session
+    val run = session?.run
+    // Waits for both stored values, so the first drawn digits are already the right ones.
+    val loaded = state != null && settings != null
+    val cadence = settings?.displayCadence ?: DisplayCadence.PerMinute
+    val idleMs = if (state != null && settings != null) {
+        plannedMinutes(settings, state.nextPhase) * MINUTE_MS
+    } else {
+        0L
+    }
+    val readoutState: State<TimerReadout>? =
+        if (loaded) rememberTimerReadout(run, idleMs, cadence, clock) else null
+    val meta by rememberHomeMeta(clock, batteryLevel)
+
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    // Only a loaded state without a session closes the dialog; the not-yet-loaded null state must not.
+    val sessionEnded = state != null && state.session == null
+    LaunchedEffect(sessionEnded) { if (sessionEnded) confirmReset = false }
+
+    val texts = MENU_TEXTS.map { stringResource(it) }
+    val letters = remember(texts) { uniqueMonograms(texts) }
+    val menuItems = buildList {
+        if (loaded && run == null) {
+            add(HomeMenuItem("primary", R.string.timer_start) { onCommand(TimerCommand.Start) })
+        }
+        if (loaded && run is RunState.Running) {
+            add(HomeMenuItem("primary", R.string.timer_pause) { onCommand(TimerCommand.Pause) })
+        }
+        if (loaded && run is RunState.Paused) {
+            add(HomeMenuItem("primary", R.string.timer_resume) { onCommand(TimerCommand.Resume) })
+        }
+        if (loaded && run != null) {
+            add(HomeMenuItem("skip", R.string.timer_skip) { onCommand(TimerCommand.Skip) })
+            add(HomeMenuItem("reset", R.string.timer_reset) { confirmReset = true })
+        }
+        add(HomeMenuItem("labels", R.string.nav_open_labels) { navigate(Routes.LABELS) })
+        add(HomeMenuItem("stats", R.string.nav_open_stats) { navigate(Routes.STATS) })
+        add(HomeMenuItem("settings", R.string.nav_open_settings) { navigate(Routes.SETTINGS) })
+    }
+    val utilityItems = buildList {
+        if (loaded) {
+            add(HomeMenuItem("clean", R.string.timer_clean_screen) { refreshController?.request() })
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(EinkTheme.colors.background)
-            .verticalScroll(rememberScrollState())
             .padding(EinkSpacing.lg),
     ) {
-        BasicText(
-            text = stringResource(R.string.nav_title_timer),
-            modifier = Modifier.testTag(SCREEN_TITLE_TAG),
-            style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
-        )
-        // Navigation sits above the timer so it stays reachable without scrolling.
-        EinkButton(
-            text = stringResource(R.string.nav_open_settings),
-            onClick = { navigate(Routes.SETTINGS) },
-            modifier = Modifier.padding(top = EinkSpacing.md),
-        )
-        EinkButton(
-            text = stringResource(R.string.nav_open_labels),
-            onClick = { navigate(Routes.LABELS) },
-            modifier = Modifier.padding(top = EinkSpacing.md),
-        )
-        EinkButton(
-            text = stringResource(R.string.nav_open_stats),
-            onClick = { navigate(Routes.STATS) },
-            modifier = Modifier.padding(top = EinkSpacing.md),
-        )
-        notices()
-        // Waits for both stored values, so the first drawn digits are already the right ones.
-        if (state != null && settings != null) {
-            TimerBody(state, settings, clock, onCommand, refreshController)
+        EinkPagedLayout(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            state = pagedState,
+            rowSpacing = EinkSpacing.xs,
+        ) {
+            section("home") {
+                row("title") {
+                    BasicText(
+                        text = stringResource(R.string.nav_title_timer),
+                        modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+                        style = typography.meta.copy(color = content),
+                    )
+                }
+                if (readoutState != null) {
+                    row("clock") { ClockDigits(readoutState.value, cadence) }
+                }
+                if (readoutState != null && cadence == DisplayCadence.PerMinute &&
+                    readoutState.value.lastMinute
+                ) {
+                    row("last_minute") {
+                        BasicText(
+                            text = stringResource(R.string.timer_last_minute),
+                            modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
+                            style = typography.meta.copy(color = content),
+                        )
+                    }
+                }
+                row("meta") {
+                    BasicText(
+                        text = meta,
+                        modifier = Modifier.padding(bottom = EinkSpacing.md),
+                        style = typography.meta.copy(color = content),
+                    )
+                }
+                rows(menuItems, key = { it.key }) { item -> MenuRow(item, letters) }
+                // Notices follow the navigation rows so Labels, Stats and Settings stay on the
+                // first page, and come before the Clean screen utility row so the banner reaches
+                // the first page more often on mid-size screens. A zero-height row takes no
+                // spacing, so an empty notices slot leaves no gap.
+                row("notices") { Column(Modifier.fillMaxWidth()) { notices() } }
+                rows(utilityItems, key = { it.key }) { item -> MenuRow(item, letters) }
+            }
         }
+        if (state != null && settings != null) HomeFooter(state, labelName)
     }
-}
-
-@Composable
-private fun TimerBody(
-    state: TimerState,
-    settings: Settings,
-    clock: Clock,
-    onCommand: (TimerCommand) -> Unit,
-    refreshController: RefreshController?,
-) {
-    val content = EinkTheme.colors.content
-    val session = state.session
-    val run = session?.run
-    val cadence = settings.displayCadence
-    val idleMs = plannedMinutes(settings, state.nextPhase) * MINUTE_MS
-    val readout by rememberTimerReadout(run, idleMs, cadence, clock)
-
-    val phaseName = when (session?.phase ?: state.nextPhase) {
-        Phase.WORK -> stringResource(R.string.timer_phase_work)
-        Phase.SHORT_BREAK -> stringResource(R.string.timer_phase_short_break)
-        Phase.LONG_BREAK -> stringResource(R.string.timer_phase_long_break)
-    }
-    val status = when (run) {
-        null -> stringResource(R.string.timer_status_ready)
-        is RunState.Running -> stringResource(R.string.timer_status_running)
-        is RunState.Paused -> stringResource(R.string.timer_status_paused)
-    }
-    BasicText(
-        text = phaseName,
-        modifier = Modifier.padding(top = EinkSpacing.lg),
-        style = EinkTheme.typography.title.copy(color = content),
-    )
-    BasicText(
-        text = status,
-        modifier = Modifier.padding(top = EinkSpacing.xs),
-        style = EinkTheme.typography.body.copy(color = content),
-    )
-
-    val description = when {
-        cadence == DisplayCadence.PerMinute && readout.lastMinute ->
-            stringResource(R.string.timer_less_than_minute_left)
-        cadence == DisplayCadence.PerMinute ->
-            pluralStringResource(R.plurals.timer_minutes_left, readout.minutes, readout.minutes)
-        else -> stringResource(R.string.timer_time_left_seconds, readout.minutes, readout.seconds)
-    }
-    val density = LocalDensity.current
-    val size = with(density) {
-        (DIGIT_BASE_DP * minOf(density.fontScale, MAX_DIGIT_FONT_SCALE)).dp.toSp()
-    }
-    BasicText(
-        text = readout.digits,
-        modifier = Modifier
-            .padding(top = EinkSpacing.md)
-            .testTag(TIMER_DIGITS_TAG)
-            .semantics { contentDescription = description },
-        style = EinkTheme.typography.display.copy(
-            color = content,
-            fontSize = size,
-            lineHeight = size * DIGIT_LINE_HEIGHT_RATIO,
-            textAlign = TextAlign.Start,
-        ),
-        maxLines = 1,
-        softWrap = false,
-    )
-    if (cadence == DisplayCadence.PerMinute && readout.lastMinute) {
-        BasicText(
-            text = stringResource(R.string.timer_last_minute),
-            modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
-            style = EinkTheme.typography.title.copy(color = content),
-        )
-    }
-
-    var confirmReset by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(session == null) { if (session == null) confirmReset = false }
-
-    when (run) {
-        null -> Control(R.string.timer_start) { onCommand(TimerCommand.Start) }
-        is RunState.Running -> Control(R.string.timer_pause) { onCommand(TimerCommand.Pause) }
-        is RunState.Paused -> Control(R.string.timer_resume) { onCommand(TimerCommand.Resume) }
-    }
-    if (run != null) {
-        Control(R.string.timer_skip) { onCommand(TimerCommand.Skip) }
-        Control(R.string.timer_reset) { confirmReset = true }
-    }
-    Control(R.string.timer_clean_screen) { refreshController?.request() }
 
     if (confirmReset && session != null) {
         EinkDialog(
@@ -219,19 +239,92 @@ private fun TimerBody(
         ) {
             BasicText(
                 text = stringResource(R.string.timer_reset_body),
-                style = EinkTheme.typography.body.copy(color = content),
+                style = typography.body.copy(color = content),
             )
         }
     }
 }
 
 @Composable
-private fun Control(textRes: Int, onClick: () -> Unit) {
-    EinkButton(
-        text = stringResource(textRes),
-        onClick = onClick,
-        modifier = Modifier.padding(top = EinkSpacing.md),
+private fun MenuRow(item: HomeMenuItem, letters: List<String>) {
+    HomeMenuRow(
+        text = stringResource(item.textRes),
+        letters = letters[MENU_TEXTS.indexOf(item.textRes)],
+        onClick = item.onClick,
     )
+}
+
+/**
+ * The remaining time in the inkOS clock style. Its size stops growing above
+ * [MAX_DIGIT_FONT_SCALE] and shrinks to fit the width, so "25:00" is never clipped.
+ */
+@Composable
+private fun ClockDigits(readout: TimerReadout, cadence: DisplayCadence) {
+    val description = when {
+        cadence == DisplayCadence.PerMinute && readout.lastMinute ->
+            stringResource(R.string.timer_less_than_minute_left)
+        cadence == DisplayCadence.PerMinute ->
+            pluralStringResource(R.plurals.timer_minutes_left, readout.minutes, readout.minutes)
+        else -> stringResource(R.string.timer_time_left_seconds, readout.minutes, readout.seconds)
+    }
+    val clock = EinkTheme.typography.clock
+    val density = LocalDensity.current
+    val size = with(density) {
+        (clock.fontSize.value * minOf(density.fontScale, MAX_DIGIT_FONT_SCALE)).dp.toSp()
+    }
+    BasicText(
+        text = readout.digits,
+        modifier = Modifier
+            .testTag(TIMER_DIGITS_TAG)
+            .semantics { contentDescription = description },
+        style = clock.copy(
+            color = EinkTheme.colors.content,
+            fontSize = size,
+            lineHeight = (clock.lineHeight.value / clock.fontSize.value).em,
+            textAlign = TextAlign.Start,
+        ),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = MIN_DIGIT_SP.sp, maxFontSize = size),
+    )
+}
+
+/**
+ * Fixed line under the pages: phase, status and, while a session runs, its label. Each part is
+ * its own text node, so each can be found and read on its own.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeFooter(state: TimerState, labelName: String?) {
+    val style = EinkTheme.typography.meta.copy(color = EinkTheme.colors.content)
+    val session = state.session
+    val phaseName = when (session?.phase ?: state.nextPhase) {
+        Phase.WORK -> stringResource(R.string.timer_phase_work)
+        Phase.SHORT_BREAK -> stringResource(R.string.timer_phase_short_break)
+        Phase.LONG_BREAK -> stringResource(R.string.timer_phase_long_break)
+    }
+    val status = when (session?.run) {
+        null -> stringResource(R.string.timer_status_ready)
+        is RunState.Running -> stringResource(R.string.timer_status_running)
+        is RunState.Paused -> stringResource(R.string.timer_status_paused)
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = EinkSpacing.sm),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        BasicText(text = phaseName, style = style)
+        Separator(style)
+        BasicText(text = status, style = style)
+        if (session != null && labelName != null) {
+            Separator(style)
+            BasicText(text = labelName, style = style)
+        }
+    }
+}
+
+@Composable
+private fun Separator(style: androidx.compose.ui.text.TextStyle) {
+    BasicText(text = " · ", modifier = Modifier.clearAndSetSemantics {}, style = style)
 }
 
 private fun plannedMinutes(settings: Settings, phase: Phase): Int = when (phase) {
@@ -279,16 +372,25 @@ internal fun rememberTimerReadout(
 }
 
 /**
- * Flashes the screen once per session change. The first loaded value is only recorded, so first
- * load, recreation and returning to the app do not flash; pause and resume keep the same key.
+ * On a session change, flashes the screen once and returns the home to its first page (the clock).
+ * The first loaded value is only recorded, so first load, recreation and returning to the app do
+ * neither; pause and resume keep the same key and the page.
  */
 @Composable
-private fun FlashOnSessionChange(loaded: Boolean, sessionKey: String?, controller: RefreshController?) {
+private fun FlashOnSessionChange(
+    loaded: Boolean,
+    sessionKey: String?,
+    controller: RefreshController?,
+    pagedState: EinkPagedState,
+) {
     var lastKey by rememberSaveable { mutableStateOf(KEY_NOT_SEEN) }
     val key = sessionKey ?: KEY_IDLE
     LaunchedEffect(loaded, key) {
         if (!loaded) return@LaunchedEffect
-        if (lastKey != KEY_NOT_SEEN && lastKey != key) controller?.request()
+        if (lastKey != KEY_NOT_SEEN && lastKey != key) {
+            controller?.request()
+            pagedState.goToPage(0)
+        }
         lastKey = key
     }
 }

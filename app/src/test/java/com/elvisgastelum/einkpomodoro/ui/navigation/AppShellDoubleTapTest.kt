@@ -11,9 +11,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
@@ -25,6 +23,7 @@ import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.service.TimerServiceIntents
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
+import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -78,7 +77,7 @@ class AppShellDoubleTapTest {
     }
 
     private fun clickText(id: Int) {
-        rule.onNodeWithText(str(id)).performClick()
+        rule.pageTo(str(id)).performClick()
         advance(100)
     }
 
@@ -195,7 +194,7 @@ class AppShellDoubleTapTest {
         try {
             show(DoubleTapAction.OpenStats)
             waitForStart()
-            rule.onNodeWithText("Start").performScrollTo().performClick()
+            rule.pageTo("Start").performClick()
             advance(500)
             rule.waitUntil(10_000) { dialogShown() }
             shadowOf(app).clearStartedServices()
@@ -226,7 +225,7 @@ class AppShellDoubleTapTest {
         show(DoubleTapAction.OpenStats)
         waitForStart()
         shadowOf(app).clearStartedServices()
-        rule.onNodeWithText("Start").performScrollTo().performTouchInput { doubleClick() }
+        rule.pageTo("Start").performTouchInput { doubleClick() }
         advance(500)
         assertTitle(R.string.nav_title_timer)
         assertNotNull(shadowOf(app).nextStartedService)

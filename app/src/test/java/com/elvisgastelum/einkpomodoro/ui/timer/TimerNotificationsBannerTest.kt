@@ -2,12 +2,12 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -98,6 +98,7 @@ class TimerNotificationsBannerTest {
     @Test
     fun deniedShowsTheBanner() {
         show(FakeNotificationStatus(PermissionState.DENIED))
+        rule.pageTo(hasTestTag("timer_notifications_banner"))
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
         rule.onNodeWithText("Notifications are off, so you won't be alerted when a session ends.")
             .assertIsDisplayed()
@@ -118,10 +119,11 @@ class TimerNotificationsBannerTest {
     @Test
     fun timerStillStartsPausesAndEndsWithTheBanner() {
         show(FakeNotificationStatus(PermissionState.DENIED))
+        rule.pageTo(hasTestTag("timer_notifications_banner"))
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
 
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Start")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.pageTo("Start").performClick()
         rule.waitForIdle()
         assertEquals(listOf<LabelChoice>(LabelChoice.Default), started)
 
@@ -133,13 +135,14 @@ class TimerNotificationsBannerTest {
         timer.value = TimerState()
         rule.waitForIdle()
         rule.onNodeWithText("Start").assertIsDisplayed()
+        rule.pageTo(hasTestTag("timer_notifications_banner"))
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
     }
 
     @Test
     fun actionOpensTheNotificationSettings() {
         show(FakeNotificationStatus(PermissionState.DENIED))
-        rule.onNodeWithText("Open settings").performClick()
+        rule.pageTo("Open settings").performClick()
         val intent = shadowOf(app).nextStartedActivity
         assertEquals("test.OPEN_NOTIFICATIONS", intent?.action)
     }

@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -13,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -26,7 +28,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -254,18 +255,18 @@ class TimerContentTest {
     fun startPauseResumeSkipSendOneCommandEach() {
         state = TimerState()
         show()
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.pageTo("Start").performClick()
         assertEquals(listOf(TimerCommand.Start), commands)
 
         state = running(60_000L * 10)
         rule.waitForIdle()
-        rule.onNodeWithText("Pause").performScrollTo().performClick()
-        rule.onNodeWithText("Skip").performScrollTo().performClick()
+        rule.pageTo("Pause").performClick()
+        rule.pageTo("Skip").performClick()
         assertEquals(listOf(TimerCommand.Start, TimerCommand.Pause, TimerCommand.Skip), commands)
 
         state = paused(60_000L * 10)
         rule.waitForIdle()
-        rule.onNodeWithText("Resume").performScrollTo().performClick()
+        rule.pageTo("Resume").performClick()
         assertEquals(
             listOf(TimerCommand.Start, TimerCommand.Pause, TimerCommand.Skip, TimerCommand.Resume),
             commands,
@@ -276,7 +277,7 @@ class TimerContentTest {
     fun resetAsksBeforeSending() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performScrollTo().performClick()
+        rule.pageTo("Reset").performClick()
         rule.onNodeWithText("Reset this session?").assertIsDisplayed()
         rule.onNodeWithText("This stops the current session.").assertIsDisplayed()
         assertTrue(commands.isEmpty())
@@ -290,7 +291,7 @@ class TimerContentTest {
     fun dismissingResetSendsNothing() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performScrollTo().performClick()
+        rule.pageTo("Reset").performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertTrue(commands.isEmpty())
         rule.onAllNodesWithText("Reset this session?").assertCountEquals(0)
@@ -300,11 +301,34 @@ class TimerContentTest {
     fun resetDialogClosesWhenSessionEnds() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performScrollTo().performClick()
+        rule.pageTo("Reset").performClick()
         rule.onNodeWithText("Reset this session?").assertIsDisplayed()
         state = TimerState()
         rule.waitForIdle()
         rule.onAllNodesWithText("Reset this session?").assertCountEquals(0)
+    }
+
+    @Test
+    fun resetDialogSurvivesRecreation() {
+        state = running(60_000L * 10, uuid = "a")
+        val tester = StateRestorationTester(rule)
+        tester.setContent {
+            EinkTheme {
+                Box(Modifier.width(360.dp).height(480.dp)) {
+                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                }
+            }
+        }
+        rule.pageTo("Reset").performClick()
+        rule.onNodeWithText("Reset this session?").assertIsDisplayed()
+        // The first frame after recreation has no loaded state yet, then the same running session returns.
+        state = null
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        state = running(60_000L * 10, uuid = "a")
+        rule.waitForIdle()
+        rule.onNodeWithText("Reset this session?").assertIsDisplayed()
+        assertTrue(commands.isEmpty())
     }
 
     // d) flash
@@ -418,10 +442,12 @@ class TimerContentTest {
         state = running(60_000L * 10)
         show()
         val buttons = rule.onAllNodes(hasClickAction())
-        val count = buttons.fetchSemanticsNodes().size
-        assertTrue(count >= 6)
-        repeat(count) { i ->
-            val node = buttons[i]
+        val nodes = buttons.fetchSemanticsNodes()
+        assertTrue(nodes.size >= 6)
+        // Rows on later pages are composed but not placed: page to each one before measuring it.
+        val texts = nodes.map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        texts.forEachIndexed { i, text ->
+            val node = if (text != null) rule.pageTo(text) else buttons[i]
             node.assertHeightIsAtLeast(48.dp)
             val role = node.fetchSemanticsNode().config[SemanticsProperties.Role]
             assertEquals(Role.Button, role)
@@ -442,12 +468,12 @@ class TimerContentTest {
             EinkTheme {
                 Column {
                     WithFontScale(1.5f) {
-                        Box(Modifier.width(360.dp).height(480.dp)) {
+                        Box(Modifier.requiredSize(1000.dp, 480.dp)) {
                             TimerContent(state, settings, clock, { }, { })
                         }
                     }
                     WithFontScale(2f) {
-                        Box(Modifier.width(360.dp).height(480.dp)) {
+                        Box(Modifier.requiredSize(1000.dp, 480.dp)) {
                             TimerContent(state, settings, clock, { }, { })
                         }
                     }
@@ -466,7 +492,7 @@ class TimerContentTest {
         state = running(60_000L * 10)
         show(fontScale = 2f)
         listOf("Settings", "Labels", "Stats").forEach {
-            rule.onNodeWithText(it).performScrollTo().assertIsDisplayed()
+            rule.pageTo(it).assertIsDisplayed()
         }
     }
 }

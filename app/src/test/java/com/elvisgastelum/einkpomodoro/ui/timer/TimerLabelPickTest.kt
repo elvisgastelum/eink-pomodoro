@@ -2,18 +2,20 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
@@ -82,7 +84,7 @@ class TimerLabelPickTest {
 
     private fun clickStart() {
         rule.waitUntil(10_000) { rule.onAllStart().fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.pageTo("Start").performClick()
         rule.waitForIdle()
     }
 
@@ -90,6 +92,8 @@ class TimerLabelPickTest {
         onAllNodes(hasText("Start") and !hasAnyAncestor(isDialog()))
 
     private fun inDialog(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
+
+    private fun pageInDialog(text: String) = rule.pageTo(hasText(text) and hasAnyAncestor(isDialog()))
 
     @Test
     fun listsOnlyNonArchivedLabels() {
@@ -103,7 +107,9 @@ class TimerLabelPickTest {
         rule.setContent(content(labelFlow = activeFlow))
         rule.waitForIdle()
         clickStart()
-        rule.onNodeWithText("Active one").assertIsDisplayed()
+        // The labels load from the database after the dialog opens, so wait for the row first.
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Active one") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        pageInDialog("Active one").assertIsDisplayed()
         inDialog("No label").assertIsDisplayed()
         rule.onNodeWithText("Archived one").assertDoesNotExistCompat()
     }
@@ -187,7 +193,7 @@ class TimerLabelPickTest {
         val tester = StateRestorationTester(rule)
         tester.setContent(content())
         clickStart()
-        rule.onNodeWithText("Alpha").performClick()
+        pageInDialog("Alpha").performClick()
         rule.onNodeWithText("Alpha").assertIsSelected()
         tester.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
@@ -202,10 +208,25 @@ class TimerLabelPickTest {
         rule.setContent(content(fontScale = 2f))
         clickStart()
         inDialog("Start").assertIsDisplayed()
-        rule.onNodeWithTag("screen_title").assertIsDisplayed()
-        rule.onNodeWithText("Settings").assertIsDisplayed()
-        rule.onNodeWithText("Labels").assertIsDisplayed()
-        rule.onNodeWithText("Stats").assertIsDisplayed()
+        rule.pageTo(hasTestTag("screen_title")).assertIsDisplayed()
+        rule.pageTo("Settings").assertIsDisplayed()
+        rule.pageTo("Labels").assertIsDisplayed()
+        rule.pageTo("Stats").assertIsDisplayed()
+    }
+
+    @Test
+    fun labelListPagesInsteadOfScrolling() {
+        labels.value = (1L..20L).map { label(it, "Label number $it") }
+        rule.setContent(content(fontScale = 2f))
+        clickStart()
+        val scrollers = rule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+            useUnmergedTree = true,
+        )
+        assertTrue(scrollers.fetchSemanticsNodes().isEmpty())
+        pageInDialog("Label number 20").performClick()
+        inDialog("Start").performClick()
+        assertEquals(listOf<LabelChoice>(LabelChoice.Chosen(20L)), started)
     }
 }
 

@@ -8,9 +8,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.domain.clock.Deadline
@@ -278,7 +276,7 @@ class TimerScreenShortcutsTest {
         rule.waitUntil(10_000) {
             rule.onAllNodes(hasText("Start") and !hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.pageTo("Start").performClick()
         rule.waitForIdle()
         assertTrue(pickShown())
         assertTrue(started.isEmpty())
