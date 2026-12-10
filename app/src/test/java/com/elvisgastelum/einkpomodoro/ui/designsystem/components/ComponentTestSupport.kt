@@ -82,3 +82,31 @@ fun WithFontScale(fontScale: Float, content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/** Like [ringIs] but for a node resolved without a test tag (for example by text). */
+fun ringIsNode(
+    rule: ComposeContentTestRule,
+    node: SemanticsNodeInteraction,
+    insetDp: Dp,
+    color: Color,
+): Boolean {
+    rule.waitForIdle()
+    val semantics = node.fetchSemanticsNode()
+    val view = (semantics.root as ViewRootForTest).view
+    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    view.draw(Canvas(bitmap))
+    val bounds = semantics.boundsInRoot
+    val inset = (insetDp.value * rule.density.density).toInt()
+    val midX = ((bounds.left + bounds.right) / 2).toInt()
+    val midY = ((bounds.top + bounds.bottom) / 2).toInt()
+    val left = bounds.left.toInt()
+    val top = bounds.top.toInt()
+    val right = bounds.right.toInt() - 1
+    val bottom = bounds.bottom.toInt() - 1
+    return listOf(
+        bitmap.getPixel(midX, top + inset),
+        bitmap.getPixel(midX, bottom - inset),
+        bitmap.getPixel(left + inset, midY),
+        bitmap.getPixel(right - inset, midY),
+    ).all { it == color.toArgb() }
+}
