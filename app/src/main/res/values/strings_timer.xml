@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timer_phase_work">Work</string>
+    <string name="timer_phase_short_break">Short break</string>
+    <string name="timer_phase_long_break">Long break</string>
+    <string name="timer_status_ready">Ready</string>
+    <string name="timer_status_running">Running</string>
+    <string name="timer_status_paused">Paused</string>
+    <string name="timer_last_minute">Last minute</string>
+    <string name="timer_start">Start</string>
+    <string name="timer_pause">Pause</string>
+    <string name="timer_resume">Resume</string>
+    <string name="timer_skip">Skip</string>
+    <string name="timer_reset">Reset</string>
+    <string name="timer_reset_title">Reset this session?</string>
+    <string name="timer_reset_body">This stops the current session.</string>
+    <string name="timer_reset_confirm">Reset session</string>
+    <string name="timer_clean_screen">Clean screen</string>
+    <string name="timer_less_than_minute_left">Less than a minute left</string>
+    <string name="timer_time_left_seconds">%1$d min %2$d s left</string>
+    <plurals name="timer_minutes_left">
+        <item quantity="one">%d minute left</item>
+        <item quantity="other">%d minutes left</item>
+    </plurals>
+</resources>
