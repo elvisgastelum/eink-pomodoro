@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +31,11 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * The cursor does not blink: [EinkTheme] turns off the Foundation cursor blink, and this component
  * adds no animation. [modifier] applies to the outer column; the editable node carries the label as
  * its content description and the error text as its error semantics.
+ *
+ * The editable field node is the single accessible node: it carries the label and the error for
+ * accessibility, so the visible label and error texts clear their own semantics and TalkBack does
+ * not read them a second time. The value is single line and scrolls horizontally when it is longer
+ * than the field.
  */
 @Composable
 fun EinkTextField(
@@ -47,7 +53,9 @@ fun EinkTextField(
     Column(modifier = modifier) {
         BasicText(
             text = label,
-            modifier = Modifier.padding(bottom = EinkSpacing.xs),
+            modifier = Modifier
+                .clearAndSetSemantics {}
+                .padding(bottom = EinkSpacing.xs),
             style = EinkTheme.typography.caption.copy(color = colors.content),
         )
         BasicTextField(
@@ -65,9 +73,11 @@ fun EinkTextField(
             enabled = enabled,
             textStyle = EinkTheme.typography.body.copy(color = colors.content),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
-            keyboardActions = KeyboardActions(
-                onAny = { onImeAction?.invoke() },
-            ),
+            keyboardActions = if (onImeAction != null) {
+                KeyboardActions(onAny = { onImeAction() })
+            } else {
+                KeyboardActions.Default
+            },
             singleLine = true,
             interactionSource = interactionSource,
             cursorBrush = SolidColor(colors.content),
@@ -85,7 +95,9 @@ fun EinkTextField(
         if (errorMessage != null) {
             BasicText(
                 text = errorMessage,
-                modifier = Modifier.padding(top = EinkSpacing.xs),
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .padding(top = EinkSpacing.xs),
                 style = EinkTheme.typography.caption.copy(color = colors.content),
             )
         }

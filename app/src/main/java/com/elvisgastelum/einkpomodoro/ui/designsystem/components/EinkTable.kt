@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -92,7 +91,6 @@ private fun TableRow(
                 modifier = Modifier
                     .weight(1f)
                     .semantics {
-                        if (header) heading()
                         collectionItemInfo = CollectionItemInfo(
                             rowIndex = rowIndex,
                             rowSpan = 1,

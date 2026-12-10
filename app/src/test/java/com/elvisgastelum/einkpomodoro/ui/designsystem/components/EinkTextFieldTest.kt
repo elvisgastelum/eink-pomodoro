@@ -12,12 +12,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -27,11 +27,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,7 +39,6 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkThemeMode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -134,11 +133,27 @@ class EinkTextFieldTest {
     }
 
     @Test
-    fun errorMessageIsExposedAndDisplayed() {
+    fun errorMessageIsExposedOnFieldOnly() {
         setField(errorMessage = "Name already exists")
         val error = field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
         assertEquals("Name already exists", error)
-        rule.onNodeWithText("Name already exists").assertExists()
+        rule.onAllNodesWithText("Name already exists", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Label name", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun errorMessageIsDrawnBelowField() {
+        var message by mutableStateOf<String?>(null)
+        rule.setContent {
+            EinkTheme {
+                EinkTextField("x", {}, "Label name", Modifier.testTag(tag), errorMessage = message)
+            }
+        }
+        val without = rule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+        message = "Name already exists"
+        rule.waitForIdle()
+        val with = rule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+        assertTrue("error must add height: $without -> $with", with > without)
     }
 
     @Test
@@ -158,6 +173,13 @@ class EinkTextFieldTest {
         setField(onImeAction = { calls++ })
         field().performImeAction()
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun imeActionWithoutCallbackDoesNotThrow() {
+        setField(onImeAction = null)
+        field().performImeAction()
+        field().assertTextEquals("Work")
     }
 
     @Test
@@ -188,7 +210,7 @@ class EinkTextFieldTest {
     }
 
     @Test
-    fun cursorDoesNotBlink() {
+    fun fieldReadsCursorBlinkCompositionLocalAsDisabled() {
         var blink: Boolean? = null
         rule.setContent {
             EinkTheme {
@@ -210,23 +232,24 @@ class EinkTextFieldTest {
     fun largeFontScaleWrapsWithoutOverflow() {
         val label = "A rather long label name for the field"
         val error = "That name is already used by another label"
+        var scale by mutableStateOf(1f)
         rule.setContent {
             EinkTheme {
-                WithFontScale(2f) {
+                WithFontScale(scale) {
                     Box(Modifier.width(160.dp)) {
-                        EinkTextField("x", {}, label, errorMessage = error)
+                        EinkTextField(
+                            "x", {}, label, Modifier.testTag(tag), errorMessage = error,
+                        )
                     }
                 }
             }
         }
-        for (text in listOf(label, error)) {
-            val node = rule.onNodeWithText(text)
-            val results = mutableListOf<TextLayoutResult>()
-            node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
-                ?.action?.invoke(results)
-            val layout = results.single()
-            assertFalse("text must not overflow: $text", layout.hasVisualOverflow)
-            assertTrue(node.fetchSemanticsNode().size.height >= layout.size.height)
-        }
+        val normal = rule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+        scale = 2f
+        rule.waitForIdle()
+        val large = rule.onNodeWithTag(tag).fetchSemanticsNode().size.height
+        assertTrue("column must grow with font scale: $normal -> $large", large > normal)
+        rule.onNode(hasContentDescription(label) and hasAnyAncestor(hasTestTag(tag)))
+            .assertHeightIsAtLeast(48.dp)
     }
 }

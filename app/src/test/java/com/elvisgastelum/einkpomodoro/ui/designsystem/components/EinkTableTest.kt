@@ -76,11 +76,10 @@ class EinkTableTest {
     }
 
     @Test
-    fun headerCellsAreHeadingsWithItemInfo() {
+    fun headerCellsHaveItemInfoInRowZero() {
         setTable()
         headers.forEachIndexed { c, header ->
             val config = rule.onNodeWithText(header).fetchSemanticsNode().config
-            assertTrue(config.contains(SemanticsProperties.Heading))
             val item = config[SemanticsProperties.CollectionItemInfo]
             assertEquals(0, item.rowIndex)
             assertEquals(c, item.columnIndex)
