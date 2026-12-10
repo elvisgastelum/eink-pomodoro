@@ -1,0 +1,200 @@
+package com.elvisgastelum.einkpomodoro.ui.designsystem.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class EinkStepperTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val root = "stepper"
+    private val colors = EinkColors.Light
+
+    private fun setStepper(
+        initial: Int = 5,
+        range: IntRange = 0..10,
+        step: Int = 1,
+        label: String = "Minutes",
+        onChange: (Int) -> Unit = {},
+    ) {
+        rule.setContent {
+            EinkTheme {
+                KeyboardInputMode {
+                    var value by remember { mutableIntStateOf(initial) }
+                    EinkStepper(
+                        value = value,
+                        onValueChange = { value = it; onChange(it) },
+                        label = label,
+                        range = range,
+                        step = step,
+                        modifier = Modifier.testTag(root),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun decreaseNode() = rule.onNode(hasContentDescription("Decrease Minutes"))
+
+    private fun increaseNode() = rule.onNode(hasContentDescription("Increase Minutes"))
+
+    private fun valueNode() = rule.onNode(
+        SemanticsMatcher("is live region") {
+            it.config.getOrNull(SemanticsProperties.LiveRegion) != null
+        },
+    )
+
+    /** True when the ring of [node] at [insetDp] is [color] at all four side midpoints. */
+    private fun buttonRingIs(node: SemanticsNodeInteraction, insetDp: Dp, color: Color): Boolean {
+        val (bitmap, _) = renderBitmap(rule, root)
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        val inset = (insetDp.value * rule.density.density).toInt()
+        val midX = ((bounds.left + bounds.right) / 2).toInt()
+        val midY = ((bounds.top + bounds.bottom) / 2).toInt()
+        val pixels = listOf(
+            bitmap.getPixel(midX, bounds.top.toInt() + inset),
+            bitmap.getPixel(midX, bounds.bottom.toInt() - 1 - inset),
+            bitmap.getPixel(bounds.left.toInt() + inset, midY),
+            bitmap.getPixel(bounds.right.toInt() - 1 - inset, midY),
+        )
+        return pixels.all { it == color.toArgb() }
+    }
+
+    private fun isButton() = SemanticsMatcher("role is Button") {
+        it.config.getOrNull(SemanticsProperties.Role) == Role.Button
+    }
+
+    @Test
+    fun buttonsExposeRoleAndContentDescriptionAndValueIsShown() {
+        setStepper()
+        decreaseNode().assert(isButton()).assertContentDescriptionEquals("Decrease Minutes")
+        increaseNode().assert(isButton()).assertContentDescriptionEquals("Increase Minutes")
+        valueNode().assertTextEquals("5")
+    }
+
+    @Test
+    fun clickingChangesValueByStep() {
+        setStepper(initial = 10, range = 0..100, step = 5)
+        increaseNode().performClick()
+        valueNode().assertTextEquals("15")
+        decreaseNode().performClick()
+        decreaseNode().performClick()
+        valueNode().assertTextEquals("5")
+    }
+
+    @Test
+    fun boundsDisableButtonsAndClampValue() {
+        setStepper(initial = 1, range = 0..2, step = 5)
+        decreaseNode().performClick()
+        valueNode().assertTextEquals("0")
+        decreaseNode().assertIsNotEnabled()
+        increaseNode().performClick()
+        valueNode().assertTextEquals("2")
+        increaseNode().assertIsNotEnabled()
+    }
+
+    @Test
+    fun buttonsAreFocusableAndMeetTouchTarget() {
+        setStepper()
+        for (node in listOf(decreaseNode(), increaseNode())) {
+            node.focus(rule)
+            node.assertIsFocused()
+            node.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
+    fun unfocusedDrawsTwoDpBorder() {
+        setStepper()
+        assertTrue(buttonRingIs(decreaseNode(), 1.dp, colors.border))
+        assertTrue(buttonRingIs(decreaseNode(), 3.dp, colors.background))
+    }
+
+    @Test
+    fun focusedDrawsFourDpBorder() {
+        setStepper()
+        increaseNode().focus(rule)
+        increaseNode().assertIsFocused()
+        assertTrue(buttonRingIs(increaseNode(), 3.dp, colors.border))
+    }
+
+    @Test
+    fun largeFontScaleWrapsLabelWithoutOverflow() {
+        val label = "Focus session length in minutes"
+        rule.setContent {
+            EinkTheme {
+                WithFontScale(2f) {
+                    Box(Modifier.width(160.dp)) {
+                        EinkStepper(
+                            value = 5,
+                            onValueChange = {},
+                            label = label,
+                        )
+                    }
+                }
+            }
+        }
+        val node = rule.onNodeWithText(label)
+        node.assert(hasText(label))
+        val results = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action?.invoke(results)
+        val layout = results.single()
+        assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("node must contain the text", node.fetchSemanticsNode().size.height >= layout.size.height)
+        assertEquals(label, layout.layoutInput.text.text)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "es")
+    fun spanishContentDescription() {
+        setStepper(label = "Minutos")
+        rule.onNode(hasContentDescription("Aumentar Minutos")).assertExists()
+        rule.onNode(hasContentDescription("Disminuir Minutos")).assertExists()
+    }
+}
