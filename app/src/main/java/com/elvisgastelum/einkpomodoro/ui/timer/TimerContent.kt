@@ -99,15 +99,11 @@ internal fun TimerContent(
                 modifier = Modifier.testTag(SCREEN_TITLE_TAG),
                 style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
             )
-            notices()
-            // Waits for both stored values, so the first drawn digits are already the right ones.
-            if (state != null && settings != null) {
-                TimerBody(state, settings, clock, onCommand, refreshController)
-            }
+            // Navigation sits above the timer so it stays reachable without scrolling.
             EinkButton(
                 text = stringResource(R.string.nav_open_settings),
                 onClick = { navigate(Routes.SETTINGS) },
-                modifier = Modifier.padding(top = EinkSpacing.lg),
+                modifier = Modifier.padding(top = EinkSpacing.md),
             )
             EinkButton(
                 text = stringResource(R.string.nav_open_labels),
@@ -119,6 +115,11 @@ internal fun TimerContent(
                 onClick = { navigate(Routes.STATS) },
                 modifier = Modifier.padding(top = EinkSpacing.md),
             )
+            notices()
+            // Waits for both stored values, so the first drawn digits are already the right ones.
+            if (state != null && settings != null) {
+                TimerBody(state, settings, clock, onCommand, refreshController)
+            }
         }
     }
 }

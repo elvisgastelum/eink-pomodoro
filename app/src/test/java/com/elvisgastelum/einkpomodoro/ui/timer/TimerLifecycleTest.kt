@@ -4,15 +4,18 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.domain.clock.Deadline
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
@@ -22,7 +25,10 @@ import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerSettings
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
+import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,9 +48,9 @@ class TimerLifecycleTest {
     private var state by mutableStateOf<TimerState?>(null)
     private val settings = Settings()
 
-    private fun running(ms: Long) = TimerState(
+    private fun running(ms: Long, uuid: String = "u1") = TimerState(
         session = ActiveSession(
-            uuid = "u1",
+            uuid = uuid,
             phase = Phase.WORK,
             labelId = null,
             settings = TimerSettings(),
@@ -74,5 +80,36 @@ class TimerLifecycleTest {
         rule.waitForIdle()
 
         rule.onNodeWithTag("timer_digits").assertTextEquals("15")
+    }
+
+    @Test
+    fun sessionChangeWhileStoppedFlashesOnceOnReturn() {
+        val flow = MutableStateFlow<TimerState?>(running(25 * 60_000L, uuid = "A"))
+        val controller = RefreshController { true }
+        var blackCount = 0
+        rule.setContent {
+            LaunchedEffect(controller) {
+                snapshotFlow { controller.phase }.collect { if (it == RefreshPhase.Black) blackCount++ }
+            }
+            val timer by flow.collectAsStateWithLifecycle(initialValue = null)
+            EinkTheme {
+                Box(Modifier.width(360.dp).height(480.dp)) {
+                    TimerContent(timer, settings, clock, { }, { }, refreshController = controller)
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(0, blackCount)
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        flow.value = running(25 * 60_000L, uuid = "B")
+        rule.waitForIdle()
+        assertEquals(0, blackCount)
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        assertEquals(1, blackCount)
     }
 }

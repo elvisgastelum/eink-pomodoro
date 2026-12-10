@@ -274,7 +274,7 @@ class TimerContentTest {
     fun resetAsksBeforeSending() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performClick()
+        rule.onNodeWithText("Reset").performScrollTo().performClick()
         rule.onNodeWithText("Reset this session?").assertIsDisplayed()
         rule.onNodeWithText("This stops the current session.").assertIsDisplayed()
         assertTrue(commands.isEmpty())
@@ -288,7 +288,7 @@ class TimerContentTest {
     fun dismissingResetSendsNothing() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performClick()
+        rule.onNodeWithText("Reset").performScrollTo().performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertTrue(commands.isEmpty())
         rule.onAllNodesWithText("Reset this session?").assertCountEquals(0)
@@ -298,7 +298,7 @@ class TimerContentTest {
     fun resetDialogClosesWhenSessionEnds() {
         state = running(60_000L * 10)
         show()
-        rule.onNodeWithText("Reset").performClick()
+        rule.onNodeWithText("Reset").performScrollTo().performClick()
         rule.onNodeWithText("Reset this session?").assertIsDisplayed()
         state = TimerState()
         rule.waitForIdle()
