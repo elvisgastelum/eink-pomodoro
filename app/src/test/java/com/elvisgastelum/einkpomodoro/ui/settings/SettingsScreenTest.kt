@@ -8,16 +8,21 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -145,15 +150,34 @@ class SettingsScreenTest {
 
     private fun str(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun toggle(labelRes: Int) = rule.onNode(hasText(str(labelRes)) and isToggleable())
+    private fun toggle(labelRes: Int) = hasText(str(labelRes)) and isToggleable()
 
-    private fun row(nameRes: Int) = rule.onNode(hasText(str(nameRes)) and hasClickAction())
+    private fun row(nameRes: Int) = hasText(str(nameRes)) and hasClickAction()
+
+    private fun stepper(labelRes: Int, increase: Boolean = true): SemanticsMatcher {
+        val id = if (increase) R.string.designsystem_stepper_increase else R.string.designsystem_stepper_decrease
+        return hasContentDescription(str(id, str(labelRes)))
+    }
+
+    private fun choice(labelRes: Int) = hasText(str(labelRes)) and isSelectable()
+
+    private fun dot(page: Int) =
+        rule.onNodeWithContentDescription(str(R.string.designsystem_paged_go_to_page, page))
 
     private fun bump(labelRes: Int, increase: Boolean = true) {
-        val id = if (increase) R.string.designsystem_stepper_increase else R.string.designsystem_stepper_decrease
-        rule.onNodeWithContentDescription(str(id, str(labelRes))).performScrollTo().performClick()
+        rule.pageTo(stepper(labelRes, increase)).performClick()
         rule.waitForIdle()
     }
+
+    private val doubleTapChoices = listOf(
+        DoubleTapAction.RefreshScreen to R.string.settings_double_tap_refresh_screen,
+        DoubleTapAction.StartPauseTimer to R.string.settings_double_tap_start_pause_timer,
+        DoubleTapAction.SkipToNextSession to R.string.settings_double_tap_skip_to_next_session,
+        DoubleTapAction.OpenStats to R.string.settings_double_tap_open_stats,
+        DoubleTapAction.OpenLabels to R.string.settings_double_tap_open_labels,
+        DoubleTapAction.OpenSettings to R.string.settings_double_tap_open_settings,
+        DoubleTapAction.Off to R.string.settings_double_tap_off,
+    )
 
     @Test
     fun titleAndBackButton() {
@@ -172,10 +196,10 @@ class SettingsScreenTest {
     @Test
     fun defaultsAreShown() {
         show()
-        rule.onNodeWithText(str(R.string.settings_minutes_value, 25)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.settings_minutes_value, 5)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.settings_minutes_value, 15)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("4").performScrollTo().assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_minutes_value, 25))).assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_minutes_value, 5))).assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_minutes_value, 15))).assertIsDisplayed()
+        rule.pageTo(hasText("4")).assertIsDisplayed()
     }
 
     @Test
@@ -190,9 +214,9 @@ class SettingsScreenTest {
     @Test
     fun decrementIsDisabledAtOne() {
         show(FakeSettingsStore(Settings(workMinutes = 1)))
-        rule.onNodeWithContentDescription(
-            str(R.string.designsystem_stepper_decrease, str(R.string.settings_work_label)),
-        ).performScrollTo().assertIsNotEnabled()
+        rule.pageTo(
+            hasContentDescription(str(R.string.designsystem_stepper_decrease, str(R.string.settings_work_label))),
+        ).assertIsNotEnabled()
         rule.onNodeWithContentDescription(
             str(R.string.designsystem_stepper_increase, str(R.string.settings_work_label)),
         ).assertIsEnabled()
@@ -207,13 +231,13 @@ class SettingsScreenTest {
         )
         listOf(R.string.settings_work_label, R.string.settings_short_break_label, R.string.settings_long_break_label)
             .forEach { label ->
-                rule.onNodeWithContentDescription(
-                    str(R.string.designsystem_stepper_increase, str(label)),
-                ).performScrollTo().assertIsNotEnabled()
+                rule.pageTo(
+                    hasContentDescription(str(R.string.designsystem_stepper_increase, str(label))),
+                ).assertIsNotEnabled()
             }
-        rule.onNodeWithContentDescription(
-            str(R.string.designsystem_stepper_increase, str(R.string.settings_interval_label)),
-        ).performScrollTo().assertIsNotEnabled()
+        rule.pageTo(
+            hasContentDescription(str(R.string.designsystem_stepper_increase, str(R.string.settings_interval_label))),
+        ).assertIsNotEnabled()
     }
 
     @Test
@@ -227,7 +251,7 @@ class SettingsScreenTest {
             R.string.settings_alerts_heading,
             R.string.settings_permissions_heading,
         ).forEach {
-            rule.onNodeWithText(str(it)).performScrollTo().assert(isHeading)
+            rule.pageTo(hasText(str(it))).assert(isHeading)
         }
     }
 
@@ -235,7 +259,7 @@ class SettingsScreenTest {
     fun storedValueAboveMaximumIsNotClamped() {
         val store = FakeSettingsStore(Settings(workMinutes = 200))
         show(store)
-        rule.onNodeWithText(str(R.string.settings_minutes_value, 200)).performScrollTo().assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_minutes_value, 200))).assertIsDisplayed()
         bump(R.string.settings_work_label, increase = false)
         assertEquals(listOf<Pair<String, Any>>("work" to 199), store.calls)
     }
@@ -257,8 +281,8 @@ class SettingsScreenTest {
     fun cadencePerSecondWritesSetter() {
         val store = FakeSettingsStore()
         show(store)
-        rule.onNodeWithText(str(R.string.settings_cadence_per_minute)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.settings_cadence_per_second)).performScrollTo().performClick()
+        rule.pageTo(hasText(str(R.string.settings_cadence_per_minute))).assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_cadence_per_second))).performClick()
         rule.waitForIdle()
         assertEquals(listOf<Pair<String, Any>>("cadence" to DisplayCadence.PerSecond), store.calls)
     }
@@ -267,9 +291,9 @@ class SettingsScreenTest {
     fun themeOptionsAreShownAndDarkWritesSetter() {
         val store = FakeSettingsStore()
         show(store)
-        rule.onNodeWithText(str(R.string.settings_theme_light)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.settings_theme_follow_system)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(str(R.string.settings_theme_dark)).performScrollTo().performClick()
+        rule.pageTo(hasText(str(R.string.settings_theme_light))).assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_theme_follow_system))).assertIsDisplayed()
+        rule.pageTo(hasText(str(R.string.settings_theme_dark))).performClick()
         rule.waitForIdle()
         assertEquals(listOf<Pair<String, Any>>("theme" to ThemeMode.Dark), store.calls)
     }
@@ -285,7 +309,7 @@ class SettingsScreenTest {
             R.string.settings_full_screen_alert,
             R.string.settings_auto_start,
         ).forEach {
-            toggle(it).performScrollTo().performClick()
+            rule.pageTo(toggle(it)).performClick()
             rule.waitForIdle()
         }
         // Defaults: keep screen on off, sound on, vibration on, full screen on, auto start off.
@@ -304,14 +328,14 @@ class SettingsScreenTest {
     @Test
     fun vibrationToggleIsHiddenWithoutVibrator() {
         show(hasVibrator = false)
-        toggle(R.string.settings_sound).performScrollTo().assertIsDisplayed()
-        toggle(R.string.settings_vibration).assertDoesNotExist()
+        rule.pageTo(toggle(R.string.settings_sound)).assertIsDisplayed()
+        rule.onNode(toggle(R.string.settings_vibration)).assertDoesNotExist()
     }
 
     @Test
     fun vibrationToggleIsShownWithVibrator() {
         show(hasVibrator = true)
-        toggle(R.string.settings_vibration).performScrollTo().assertIsDisplayed()
+        rule.pageTo(toggle(R.string.settings_vibration)).assertIsDisplayed()
     }
 
     @Test
@@ -323,26 +347,26 @@ class SettingsScreenTest {
             AppPermission.BATTERY_OPTIMIZATION to PermissionState.DENIED,
         )
         show(permissions = permissions)
-        row(R.string.settings_permission_notifications).performScrollTo()
+        rule.pageTo(row(R.string.settings_permission_notifications))
             .assert(hasText(str(R.string.settings_permission_allowed)))
-        row(R.string.settings_permission_full_screen).performScrollTo()
+        rule.pageTo(row(R.string.settings_permission_full_screen))
             .assert(hasText(str(R.string.settings_permission_denied)))
-        row(R.string.settings_permission_battery).performScrollTo()
+        rule.pageTo(row(R.string.settings_permission_battery))
             .assert(hasText(str(R.string.settings_permission_denied)))
     }
 
     @Test
     fun inapplicablePermissionRowIsAbsent() {
         show(permissions = FakePermissionStatus(applicable = setOf(AppPermission.NOTIFICATIONS)))
-        row(R.string.settings_permission_notifications).performScrollTo().assertIsDisplayed()
-        row(R.string.settings_permission_full_screen).assertDoesNotExist()
-        row(R.string.settings_permission_battery).assertDoesNotExist()
+        rule.pageTo(row(R.string.settings_permission_notifications)).assertIsDisplayed()
+        rule.onNode(row(R.string.settings_permission_full_screen)).assertDoesNotExist()
+        rule.onNode(row(R.string.settings_permission_battery)).assertDoesNotExist()
     }
 
     @Test
     fun clickingPermissionRowStartsItsIntent() {
         show()
-        row(R.string.settings_permission_battery).performScrollTo().performClick()
+        rule.pageTo(row(R.string.settings_permission_battery)).performClick()
         val started = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
         assertNotNull(started)
         assertEquals("test.OPEN_BATTERY_OPTIMIZATION", started.action)
@@ -352,7 +376,7 @@ class SettingsScreenTest {
     fun unresolvableIntentShowsBannerWithoutCrash() {
         shadowOf(ApplicationProvider.getApplicationContext<Application>()).checkActivities(true)
         show()
-        row(R.string.settings_permission_notifications).performScrollTo().performClick()
+        rule.pageTo(row(R.string.settings_permission_notifications)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.settings_error_open)).assertIsDisplayed()
     }
@@ -368,7 +392,7 @@ class SettingsScreenTest {
         assertTrue(permissions.refreshCount > before)
         permissions.mutableStates.value = AppPermission.entries.associateWith { PermissionState.GRANTED }
         rule.waitForIdle()
-        row(R.string.settings_permission_notifications).performScrollTo()
+        rule.pageTo(row(R.string.settings_permission_notifications))
             .assert(hasText(str(R.string.settings_permission_allowed)))
     }
 
@@ -386,20 +410,64 @@ class SettingsScreenTest {
     fun illegalArgumentShowsBannerWithoutCrash() {
         val store = FakeSettingsStore().apply { failWith = IllegalArgumentException("bad") }
         show(store)
-        toggle(R.string.settings_sound).performScrollTo().performClick()
+        rule.pageTo(toggle(R.string.settings_sound)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(str(R.string.settings_error_write)).assertIsDisplayed()
     }
 
     @Test
-    fun writeFailureFromBottomControlIsVisibleWithoutScrollingBack() {
+    fun writeFailureFromBottomControlIsVisibleWithoutPagingBack() {
         val store = FakeSettingsStore().apply { failWith = IOException("disk") }
         show(store, fontScale = 2f)
-        toggle(R.string.settings_auto_start).performScrollTo().performClick()
+        rule.pageTo(toggle(R.string.settings_auto_start)).performClick()
         rule.waitUntil(5_000) {
             rule.onAllNodesWithTextCount(str(R.string.settings_error_write)) > 0
         }
         rule.onNodeWithText(str(R.string.settings_error_write)).assertIsDisplayed()
+    }
+
+    @Test
+    fun railDotTapShowsAnotherPage() {
+        show()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsDisplayed()
+        dot(1).assertIsSelected()
+        dot(2).performClick()
+        rule.waitForIdle()
+        dot(2).assertIsSelected()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsNotDisplayed()
+        dot(1).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun doubleTapPickerListsTheSevenChoicesWithTheDefaultSelected() {
+        show()
+        rule.pageTo(hasText(str(R.string.settings_double_tap_heading)) and isHeading()).assertIsDisplayed()
+        assertEquals(DoubleTapAction.entries, doubleTapChoices.map { it.first })
+        doubleTapChoices.forEach { (action, labelRes) ->
+            val node = rule.pageTo(choice(labelRes))
+            node.assertIsDisplayed()
+            if (action == DoubleTapAction.RefreshScreen) node.assertIsSelected() else node.assertIsNotSelected()
+        }
+    }
+
+    @Test
+    fun doubleTapPickerShowsTheStoredChoice() {
+        show(FakeSettingsStore(Settings.DEFAULT.copy(doubleTapAction = DoubleTapAction.OpenLabels)))
+        rule.pageTo(choice(R.string.settings_double_tap_open_labels)).assertIsSelected()
+        rule.pageTo(choice(R.string.settings_double_tap_refresh_screen)).assertIsNotSelected()
+    }
+
+    @Test
+    fun pickingADoubleTapChoicePersistsIt() {
+        val store = FakeSettingsStore()
+        show(store)
+        rule.pageTo(choice(R.string.settings_double_tap_open_stats)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<Pair<String, Any>>("doubleTap" to DoubleTapAction.OpenStats), store.calls)
+        rule.pageTo(choice(R.string.settings_double_tap_open_stats)).assertIsSelected()
+        rule.pageTo(choice(R.string.settings_double_tap_refresh_screen)).assertIsNotSelected()
     }
 
     @Test
@@ -412,8 +480,11 @@ class SettingsScreenTest {
     @Test
     fun everyControlIsReachableAtLargeFontScale() {
         show(fontScale = 2f)
-        toggle(R.string.settings_auto_start).performScrollTo().assertIsDisplayed()
-        row(R.string.settings_permission_battery).performScrollTo().assertIsDisplayed()
+        rule.pageTo(toggle(R.string.settings_auto_start)).assertIsDisplayed()
+        rule.pageTo(row(R.string.settings_permission_battery)).assertIsDisplayed()
+        doubleTapChoices.forEach { (_, labelRes) ->
+            rule.pageTo(choice(labelRes)).assertIsDisplayed()
+        }
     }
 
     @Test
