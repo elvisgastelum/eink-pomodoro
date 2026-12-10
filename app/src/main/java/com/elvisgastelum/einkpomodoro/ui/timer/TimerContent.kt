@@ -34,9 +34,8 @@ import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
-import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
+import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.LocalRefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
-import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.rememberRefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
@@ -68,6 +67,8 @@ private const val KEY_IDLE = "\u0000idle"
  *
  * @param state the timer state, or null while it loads.
  * @param settings the settings, or null while they load. Digits and controls wait for both.
+ * @param refreshController requests flashes from the app-wide host; null outside a host, then
+ *   requests are skipped.
  * @param notices extra banners shown under the title.
  */
 @Composable
@@ -78,7 +79,7 @@ internal fun TimerContent(
     onCommand: (TimerCommand) -> Unit,
     navigate: (String) -> Unit,
     modifier: Modifier = Modifier,
-    refreshController: RefreshController = rememberRefreshController(),
+    refreshController: RefreshController? = LocalRefreshController.current,
     notices: @Composable ColumnScope.() -> Unit = {},
 ) {
     FlashOnSessionChange(
@@ -86,40 +87,38 @@ internal fun TimerContent(
         sessionKey = state?.session?.uuid,
         controller = refreshController,
     )
-    FullRefreshFlash(refreshController, modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(EinkTheme.colors.background)
-                .verticalScroll(rememberScrollState())
-                .padding(EinkSpacing.lg),
-        ) {
-            BasicText(
-                text = stringResource(R.string.nav_title_timer),
-                modifier = Modifier.testTag(SCREEN_TITLE_TAG),
-                style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
-            )
-            // Navigation sits above the timer so it stays reachable without scrolling.
-            EinkButton(
-                text = stringResource(R.string.nav_open_settings),
-                onClick = { navigate(Routes.SETTINGS) },
-                modifier = Modifier.padding(top = EinkSpacing.md),
-            )
-            EinkButton(
-                text = stringResource(R.string.nav_open_labels),
-                onClick = { navigate(Routes.LABELS) },
-                modifier = Modifier.padding(top = EinkSpacing.md),
-            )
-            EinkButton(
-                text = stringResource(R.string.nav_open_stats),
-                onClick = { navigate(Routes.STATS) },
-                modifier = Modifier.padding(top = EinkSpacing.md),
-            )
-            notices()
-            // Waits for both stored values, so the first drawn digits are already the right ones.
-            if (state != null && settings != null) {
-                TimerBody(state, settings, clock, onCommand, refreshController)
-            }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(EinkTheme.colors.background)
+            .verticalScroll(rememberScrollState())
+            .padding(EinkSpacing.lg),
+    ) {
+        BasicText(
+            text = stringResource(R.string.nav_title_timer),
+            modifier = Modifier.testTag(SCREEN_TITLE_TAG),
+            style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
+        )
+        // Navigation sits above the timer so it stays reachable without scrolling.
+        EinkButton(
+            text = stringResource(R.string.nav_open_settings),
+            onClick = { navigate(Routes.SETTINGS) },
+            modifier = Modifier.padding(top = EinkSpacing.md),
+        )
+        EinkButton(
+            text = stringResource(R.string.nav_open_labels),
+            onClick = { navigate(Routes.LABELS) },
+            modifier = Modifier.padding(top = EinkSpacing.md),
+        )
+        EinkButton(
+            text = stringResource(R.string.nav_open_stats),
+            onClick = { navigate(Routes.STATS) },
+            modifier = Modifier.padding(top = EinkSpacing.md),
+        )
+        notices()
+        // Waits for both stored values, so the first drawn digits are already the right ones.
+        if (state != null && settings != null) {
+            TimerBody(state, settings, clock, onCommand, refreshController)
         }
     }
 }
@@ -130,7 +129,7 @@ private fun TimerBody(
     settings: Settings,
     clock: Clock,
     onCommand: (TimerCommand) -> Unit,
-    refreshController: RefreshController,
+    refreshController: RefreshController?,
 ) {
     val content = EinkTheme.colors.content
     val session = state.session
@@ -206,7 +205,7 @@ private fun TimerBody(
         Control(R.string.timer_skip) { onCommand(TimerCommand.Skip) }
         Control(R.string.timer_reset) { confirmReset = true }
     }
-    Control(R.string.timer_clean_screen) { refreshController.request() }
+    Control(R.string.timer_clean_screen) { refreshController?.request() }
 
     if (confirmReset && session != null) {
         EinkDialog(
@@ -284,12 +283,12 @@ internal fun rememberTimerReadout(
  * load, recreation and returning to the app do not flash; pause and resume keep the same key.
  */
 @Composable
-private fun FlashOnSessionChange(loaded: Boolean, sessionKey: String?, controller: RefreshController) {
+private fun FlashOnSessionChange(loaded: Boolean, sessionKey: String?, controller: RefreshController?) {
     var lastKey by rememberSaveable { mutableStateOf(KEY_NOT_SEEN) }
     val key = sessionKey ?: KEY_IDLE
     LaunchedEffect(loaded, key) {
         if (!loaded) return@LaunchedEffect
-        if (lastKey != KEY_NOT_SEEN && lastKey != key) controller.request()
+        if (lastKey != KEY_NOT_SEEN && lastKey != key) controller?.request()
         lastKey = key
     }
 }

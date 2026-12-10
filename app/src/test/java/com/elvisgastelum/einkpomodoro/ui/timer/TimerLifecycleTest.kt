@@ -23,6 +23,7 @@ import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerSettings
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -96,7 +97,9 @@ class TimerLifecycleTest {
             }
             EinkTheme {
                 Box(Modifier.width(360.dp).height(480.dp)) {
-                    TimerScreen(timerState, settingsFlow, clock, { }, { }, refreshController = controller)
+                    FullRefreshFlash(controller) {
+                        TimerScreen(timerState, settingsFlow, clock, { }, { })
+                    }
                 }
             }
         }

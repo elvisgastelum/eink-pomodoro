@@ -4,6 +4,7 @@ import android.view.Display
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,6 +96,13 @@ fun rememberRefreshController(): RefreshController {
 }
 
 /**
+ * The controller of the nearest [FullRefreshFlash] host, null outside one. The app shell hosts
+ * the single app-wide flash, so screens request flashes through this local instead of hosting
+ * their own.
+ */
+val LocalRefreshController = staticCompositionLocalOf<RefreshController?> { null }
+
+/**
  * Shows [content], and on request covers it with black, then white, then
  * reveals [content] again. Each phase lasts [DEFAULT_FLASH_PHASE_MILLIS] by
  * default.
@@ -102,7 +111,8 @@ fun rememberRefreshController(): RefreshController {
  * flash is a physical e-ink refresh, not a themed surface. The overlay consumes
  * pointer input so taps do not reach the hidden content. Phases use plain
  * state and `delay`; no animation APIs are involved. Leaving composition
- * mid-flash returns the controller to idle.
+ * mid-flash returns the controller to idle. It provides [controller] to
+ * [content] through [LocalRefreshController].
  *
  * @param blackDurationMillis duration of the black phase, must be greater than 0.
  * @param whiteDurationMillis duration of the white phase, must be greater than 0.
@@ -143,7 +153,7 @@ fun FullRefreshFlash(
     }
 
     Box(modifier) {
-        content()
+        CompositionLocalProvider(LocalRefreshController provides controller) { content() }
         val overlay = when (phase) {
             RefreshPhase.Black -> Color.Black
             RefreshPhase.White -> Color.White

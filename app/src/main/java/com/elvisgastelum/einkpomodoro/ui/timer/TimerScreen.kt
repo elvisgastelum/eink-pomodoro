@@ -19,9 +19,11 @@ import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
 import com.elvisgastelum.einkpomodoro.permissions.permissionStatus
 import com.elvisgastelum.einkpomodoro.service.TimerServiceIntents
+import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.LocalRefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
-import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.rememberRefreshController
+import com.elvisgastelum.einkpomodoro.ui.navigation.LocalTimerShortcuts
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import com.elvisgastelum.einkpomodoro.ui.navigation.commandFor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -29,7 +31,8 @@ import kotlinx.coroutines.flow.flowOf
 /**
  * The timer screen (route [Routes.TIMER]): shows the current session and sends commands to the
  * timer service. Before a work session it offers an optional label pick, and it shows a banner
- * while notifications are denied.
+ * while notifications are denied. Shortcut requests from [LocalTimerShortcuts] run through the same
+ * path as the buttons once the screen has loaded.
  */
 @Composable
 fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
@@ -59,7 +62,7 @@ internal fun TimerScreen(
     clock: Clock,
     onCommand: (TimerCommand) -> Unit,
     navigate: (String) -> Unit,
-    refreshController: RefreshController = rememberRefreshController(),
+    refreshController: RefreshController? = LocalRefreshController.current,
     activeLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
     defaultLabelId: Flow<Long?> = flowOf(null),
     onStart: (LabelChoice) -> Unit = { onCommand(TimerCommand.Start) },
@@ -79,28 +82,43 @@ internal fun TimerScreen(
     // A session started elsewhere while the dialog is open makes the pick moot.
     LaunchedEffect(sessionActive) { if (sessionActive) showPick = false }
 
+    val handleCommand: (TimerCommand) -> Unit = { command ->
+        if (command != TimerCommand.Start) {
+            onCommand(command)
+        } else {
+            val current = state
+            val data = pickData
+            val canPick = current != null && current.session == null &&
+                current.nextPhase == Phase.WORK && data != null && data.active.isNotEmpty()
+            if (canPick) {
+                showPick = true
+            } else {
+                // Default makes the service start with the last-used label, which it already
+                // checks against archived labels, so breaks, no labels and a still-loading
+                // list need no pick.
+                onStart(LabelChoice.Default)
+            }
+        }
+    }
+
+    // A shortcut request waits until the timer state and labels have loaded, so a still-loading
+    // label list never skips the pick; it then runs through the same path as the buttons.
+    val shortcuts = LocalTimerShortcuts.current
+    val pendingShortcut = shortcuts?.pending
+    LaunchedEffect(shortcuts, pendingShortcut, state != null && pickData != null) {
+        val currentState = state
+        if (shortcuts == null || pendingShortcut == null || currentState == null || pickData == null) {
+            return@LaunchedEffect
+        }
+        shortcuts.take()
+        pendingShortcut.commandFor(currentState)?.let(handleCommand)
+    }
+
     TimerContent(
         state = state,
         settings = currentSettings,
         clock = clock,
-        onCommand = { command ->
-            if (command != TimerCommand.Start) {
-                onCommand(command)
-            } else {
-                val current = state
-                val data = pickData
-                val canPick = current != null && current.session == null &&
-                    current.nextPhase == Phase.WORK && data != null && data.active.isNotEmpty()
-                if (canPick) {
-                    showPick = true
-                } else {
-                    // Default makes the service start with the last-used label, which it already
-                    // checks against archived labels, so breaks, no labels and a still-loading
-                    // list need no pick.
-                    onStart(LabelChoice.Default)
-                }
-            }
-        },
+        onCommand = handleCommand,
         navigate = navigate,
         refreshController = refreshController,
         notices = { if (permissionStatus != null) NotificationsNotice(permissionStatus) },
