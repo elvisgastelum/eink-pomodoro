@@ -1,6 +1,7 @@
 package com.elvisgastelum.einkpomodoro.ui.stats
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -9,6 +10,7 @@ import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -17,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** Smoke test of the public [StatsScreen]; state behavior lives in [StatsScreenStateTest]. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
@@ -29,11 +32,12 @@ class StatsScreenTest {
         ApplicationProvider.getApplicationContext<EinkPomodoroApp>().container
 
     @Test
-    fun loadsStatsAndNavigatesBackToTimer() {
+    fun showsTitleAndNavigatesBackToTimer() {
         val routes = mutableListOf<String>()
         rule.setContent { EinkTheme { StatsScreen(container) { routes += it } } }
         rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodesWithText("Pomodoros: 0").fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithTag(SCREEN_TITLE_TAG).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodesWithText("Back to timer").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Back to timer").performClick()
         assertEquals(listOf(Routes.TIMER), routes)

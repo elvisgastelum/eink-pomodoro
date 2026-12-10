@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.elvisgastelum.einkpomodoro.R
+import com.elvisgastelum.einkpomodoro.data.stats.StatsRepository
 import com.elvisgastelum.einkpomodoro.data.stats.StatsSnapshot
 import com.elvisgastelum.einkpomodoro.data.stats.focusMinutes
 import com.elvisgastelum.einkpomodoro.di.AppContainer
@@ -37,9 +38,17 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 fun StatsScreen(container: AppContainer, navigate: (route: String) -> Unit) {
-    val repo = remember(container) { statsRepository(container) }
+    StatsScreen(remember(container) { statsRepository(container) }, navigate)
+}
+
+/**
+ * Stateful body of the stats screen, driven by [repository]: keeps the selected label across
+ * recreation and falls back to all labels when the selected one disappears.
+ */
+@Composable
+internal fun StatsScreen(repository: StatsRepository, navigate: (route: String) -> Unit) {
     var labelId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val snapshot by remember(repo, labelId) { repo.observe(labelId) }.collectAsState(initial = null)
+    val snapshot by remember(repository, labelId) { repository.observe(labelId) }.collectAsState(initial = null)
     val labels = snapshot?.labels
     LaunchedEffect(labels, labelId) {
         if (labels != null && labelId != null && labels.none { it.id == labelId }) labelId = null
