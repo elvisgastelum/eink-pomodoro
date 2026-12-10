@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_title_timer">Timer</string>
+    <string name="nav_title_onboarding">Welcome</string>
+    <string name="nav_title_settings">Settings</string>
+    <string name="nav_title_labels">Labels</string>
+    <string name="nav_title_stats">Stats</string>
+    <string name="nav_open_settings">Settings</string>
+    <string name="nav_open_labels">Labels</string>
+    <string name="nav_open_stats">Stats</string>
+    <string name="nav_back_to_timer">Back to timer</string>
+    <string name="nav_onboarding_get_started">Get started</string>
+</resources>
