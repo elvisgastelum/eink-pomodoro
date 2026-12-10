@@ -105,12 +105,9 @@ internal fun TimerScreen(
     // A shortcut request waits until the timer state and labels have loaded, so a still-loading
     // label list never skips the pick; it then runs through the same path as the buttons.
     val shortcuts = LocalTimerShortcuts.current
-    val pendingShortcut = shortcuts?.pending
-    LaunchedEffect(shortcuts, pendingShortcut, state != null && pickData != null) {
+    LaunchedEffect(shortcuts, shortcuts?.requestCount, state != null && pickData != null) {
         val currentState = state
-        if (shortcuts == null || pendingShortcut == null || currentState == null || pickData == null) {
-            return@LaunchedEffect
-        }
+        if (shortcuts == null || currentState == null || pickData == null) return@LaunchedEffect
         val shortcut = shortcuts.take() ?: return@LaunchedEffect
         shortcut.commandFor(currentState)?.let(handleCommand)
     }

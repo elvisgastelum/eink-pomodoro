@@ -2,6 +2,7 @@ package com.elvisgastelum.einkpomodoro.ui.navigation
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -30,9 +31,14 @@ class TimerShortcuts {
     var pending: TimerShortcut? by mutableStateOf(null)
         private set
 
+    /** Bumped by every [request], so a repeated request of the same shortcut is seen as new. */
+    var requestCount: Int by mutableIntStateOf(0)
+        private set
+
     /** Posts [shortcut]; a newer request replaces an older one that was not taken yet. */
     fun request(shortcut: TimerShortcut) {
         pending = shortcut
+        requestCount++
     }
 
     /** Returns the pending request and clears it, or returns null when there is none. */

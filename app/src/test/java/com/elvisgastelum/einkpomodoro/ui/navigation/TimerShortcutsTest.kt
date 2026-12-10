@@ -64,6 +64,18 @@ class TimerShortcutsTest {
     }
 
     @Test
+    fun requestCountGrowsOnEveryRequestAndTakeLeavesItAlone() {
+        val shortcuts = TimerShortcuts()
+        assertEquals(0, shortcuts.requestCount)
+        shortcuts.request(TimerShortcut.StartPause)
+        assertEquals(1, shortcuts.requestCount)
+        shortcuts.request(TimerShortcut.StartPause)
+        assertEquals(2, shortcuts.requestCount)
+        shortcuts.take()
+        assertEquals(2, shortcuts.requestCount)
+    }
+
+    @Test
     fun takeOnEmptyReturnsNull() {
         assertNull(TimerShortcuts().take())
     }

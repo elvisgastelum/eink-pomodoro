@@ -153,6 +153,35 @@ class TimerScreenShortcutsTest {
     }
 
     @Test
+    fun aRepeatedRequestMadeWhileRunningTheFirstIsStillRun() {
+        timer.value = running()
+        rule.setContent {
+            EinkTheme {
+                CompositionLocalProvider(LocalTimerShortcuts provides shortcuts) {
+                    TimerScreen(
+                        timerState = timer,
+                        settings = flowOf(Settings()),
+                        clock = clock,
+                        onCommand = {
+                            commands += it
+                            if (commands.size == 1) shortcuts.request(TimerShortcut.StartPause)
+                        },
+                        navigate = { },
+                        refreshController = RefreshController { false },
+                        activeLabels = labels,
+                        defaultLabelId = default,
+                        onStart = { started += it },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        post(TimerShortcut.StartPause)
+        assertEquals(listOf(TimerCommand.Pause, TimerCommand.Pause), commands)
+        assertNull(shortcuts.pending)
+    }
+
+    @Test
     fun startPauseWhilePausedResumes() {
         timer.value = paused()
         show()
@@ -206,6 +235,7 @@ class TimerScreenShortcutsTest {
     fun requestLeftWaitingWhenTheScreenLeavesIsDroppedNotReplayed() {
         val loading = MutableSharedFlow<List<LabelEntity>>()
         var shown by mutableStateOf(true)
+        var labelFlow by mutableStateOf<Flow<List<LabelEntity>>>(loading)
         rule.setContent {
             EinkTheme {
                 CompositionLocalProvider(LocalTimerShortcuts provides shortcuts) {
@@ -217,7 +247,7 @@ class TimerScreenShortcutsTest {
                             onCommand = { commands += it },
                             navigate = { },
                             refreshController = RefreshController { false },
-                            activeLabels = loading,
+                            activeLabels = labelFlow,
                             defaultLabelId = default,
                             onStart = { started += it },
                         )
@@ -231,7 +261,8 @@ class TimerScreenShortcutsTest {
         shown = false
         rule.waitForIdle()
         assertNull(shortcuts.pending)
-        runBlocking { loading.emit(listOf(label(1, "Alpha"))) }
+        // The second visit loads its labels at once, so a replayed request would open the pick.
+        labelFlow = MutableStateFlow(listOf(label(1, "Alpha")))
         shown = true
         rule.waitForIdle()
         assertTrue(commands.isEmpty())
