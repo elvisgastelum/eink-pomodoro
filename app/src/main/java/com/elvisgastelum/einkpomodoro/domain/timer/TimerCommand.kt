@@ -43,4 +43,10 @@ sealed interface TimerCommand {
      * known to be the same (including an unknown boot count) is MISSED, since a power-off cannot be ruled out.
      */
     data object Restore : TimerCommand
+
+    /**
+     * Sent after the wall clock changes. Only a running session's `wallEndMs` moves, recomputed from
+     * the remaining elapsed time; remaining time is unchanged. Never rejected, and a no-op when idle or paused.
+     */
+    data object RebaseWallClock : TimerCommand
 }

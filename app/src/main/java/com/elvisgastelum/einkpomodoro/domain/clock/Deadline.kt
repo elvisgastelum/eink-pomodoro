@@ -42,6 +42,24 @@ data class Deadline(
         return raw.coerceIn(0L, durationMs)
     }
 
+    /**
+     * Returns a copy whose [wallEndMs] is recomputed from the remaining elapsed time, for when
+     * the wall clock changed during this boot. Only [wallEndMs] moves, so [remaining] is unchanged.
+     *
+     * Applies only in the same boot (equal boot counts, neither [Clock.UNKNOWN_BOOT_COUNT]) and
+     * before expiry. After a reboot, with an unknown boot count, or once expired, returns this
+     * deadline unchanged: after a reboot Restore re-anchors the deadline instead.
+     */
+    fun rebasedWall(clock: Clock): Deadline {
+        val currentBoot = clock.bootCount()
+        val sameBoot = currentBoot != Clock.UNKNOWN_BOOT_COUNT &&
+            bootCount != Clock.UNKNOWN_BOOT_COUNT &&
+            currentBoot == bootCount
+        val elapsedRemaining = elapsedEndMs - clock.elapsedNow()
+        if (!sameBoot || elapsedRemaining <= 0) return this
+        return copy(wallEndMs = clock.wallNow() + elapsedRemaining)
+    }
+
     companion object {
         /**
          * Creates a deadline [durationMs] from now, snapshotting both time bases and
