@@ -4,6 +4,7 @@ import com.elvisgastelum.einkpomodoro.alerts.vibratorCapability
 import com.elvisgastelum.einkpomodoro.data.portability.DataTransfer
 import com.elvisgastelum.einkpomodoro.data.portability.dataTransfer
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
@@ -25,6 +26,7 @@ internal interface SettingsStore {
     suspend fun setLongBreakInterval(value: Int)
     suspend fun setDisplayCadence(value: DisplayCadence)
     suspend fun setTheme(value: ThemeMode)
+    suspend fun setDoubleTapAction(value: DoubleTapAction)
     suspend fun setKeepScreenOn(value: Boolean)
     suspend fun setSoundEnabled(value: Boolean)
     suspend fun setVibrationEnabled(value: Boolean)
@@ -42,6 +44,7 @@ internal class RepositorySettingsStore(private val repository: SettingsRepositor
     override suspend fun setLongBreakInterval(value: Int) = repository.setLongBreakInterval(value)
     override suspend fun setDisplayCadence(value: DisplayCadence) = repository.setDisplayCadence(value)
     override suspend fun setTheme(value: ThemeMode) = repository.setTheme(value)
+    override suspend fun setDoubleTapAction(value: DoubleTapAction) = repository.setDoubleTapAction(value)
     override suspend fun setKeepScreenOn(value: Boolean) = repository.setKeepScreenOn(value)
     override suspend fun setSoundEnabled(value: Boolean) = repository.setSoundEnabled(value)
     override suspend fun setVibrationEnabled(value: Boolean) = repository.setVibrationEnabled(value)

@@ -108,7 +108,35 @@ class SettingsRepositoryTest {
         assertFalse(newRepository().settings.first().onboardingDone)
     }
 
+    @Test
+    fun defaultDoubleTapAction() = runTest {
+        assertEquals(DoubleTapAction.RefreshScreen, newRepository().settings.first().doubleTapAction)
+    }
+
     // Round trips, one per field.
+
+    @Test
+    fun roundTripDoubleTapActionForEveryEntry() = runTest {
+        val repository = newRepository()
+        for (action in DoubleTapAction.entries) {
+            repository.setDoubleTapAction(action)
+            assertEquals(
+                "action: $action",
+                Settings.DEFAULT.copy(doubleTapAction = action),
+                repository.settings.first(),
+            )
+        }
+    }
+
+    @Test
+    fun doubleTapActionIsStoredAsItsKeyString() = runTest {
+        val store = newStore()
+        SettingsRepository(store).setDoubleTapAction(DoubleTapAction.StartPauseTimer)
+        assertEquals(
+            "start_pause_timer",
+            store.data.first()[stringPreferencesKey("double_tap_action")],
+        )
+    }
 
     @Test
     fun roundTripWorkMinutes() = runTest {
@@ -238,6 +266,7 @@ class SettingsRepositoryTest {
         assertFalse(d.autoStartEnabled)
         assertNull(d.lastUsedLabelId)
         assertFalse(d.onboardingDone)
+        assertEquals(DoubleTapAction.RefreshScreen, d.doubleTapAction)
         assertEquals(Settings(), d)
     }
 
@@ -269,6 +298,14 @@ class SettingsRepositoryTest {
         val settings = SettingsRepository(store).settings.first()
         assertEquals(DisplayCadence.PerMinute, settings.displayCadence)
         assertEquals(ThemeMode.Light, settings.theme)
+    }
+
+    @Test
+    fun unknownStoredDoubleTapActionFallsBackToDefault() = runTest {
+        val store = newStore()
+        store.edit { it[stringPreferencesKey("double_tap_action")] = "fly_to_moon" }
+        val settings = SettingsRepository(store).settings.first()
+        assertEquals(DoubleTapAction.RefreshScreen, settings.doubleTapAction)
     }
 
     @Test

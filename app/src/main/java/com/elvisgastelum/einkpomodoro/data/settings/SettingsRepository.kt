@@ -55,7 +55,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /**
      * Current settings, re-emitted on every change and never repeating an equal value.
-     * Missing keys and stored enum names that no longer match yield that field's default.
+     * Missing keys and stored enum names or keys that no longer match yield that field's default.
      * After an [IOException] while reading, the flow emits the defaults once and then completes
      * (no further emissions); other exceptions are rethrown.
      */
@@ -112,6 +112,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.THEME] = value.name }
     }
 
+    /** Sets the double-tap action, stored by its stable [DoubleTapAction.key]. */
+    suspend fun setDoubleTapAction(value: DoubleTapAction) {
+        dataStore.edit { it[Keys.DOUBLE_TAP_ACTION] = value.key }
+    }
+
     /** Sets whether the screen stays on while the timer runs. */
     suspend fun setKeepScreenOn(value: Boolean) {
         dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
@@ -159,6 +164,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             displayCadence = DisplayCadence.entries.firstOrNull { it.name == this[Keys.DISPLAY_CADENCE] }
                 ?: d.displayCadence,
             theme = ThemeMode.entries.firstOrNull { it.name == this[Keys.THEME] } ?: d.theme,
+            doubleTapAction = DoubleTapAction.fromKey(this[Keys.DOUBLE_TAP_ACTION]),
             keepScreenOn = this[Keys.KEEP_SCREEN_ON] ?: d.keepScreenOn,
             soundEnabled = this[Keys.SOUND_ENABLED] ?: d.soundEnabled,
             vibrationEnabled = this[Keys.VIBRATION_ENABLED] ?: d.vibrationEnabled,
@@ -177,6 +183,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LONG_BREAK_INTERVAL = intPreferencesKey("long_break_interval")
         val DISPLAY_CADENCE = stringPreferencesKey("display_cadence")
         val THEME = stringPreferencesKey("theme")
+        val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
