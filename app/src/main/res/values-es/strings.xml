@@ -3,4 +3,12 @@
     <string name="app_name">Pomodoro E-ink</string>
     <string name="designsystem_paged_page_of">Página %1$d de %2$d</string>
     <string name="designsystem_paged_go_to_page">Ir a la página %1$d</string>
+    <string name="settings_double_tap_heading">Acción de doble toque</string>
+    <string name="settings_double_tap_refresh_screen">Actualizar pantalla</string>
+    <string name="settings_double_tap_start_pause_timer">Iniciar/pausar temporizador</string>
+    <string name="settings_double_tap_skip_to_next_session">Saltar a la siguiente sesión</string>
+    <string name="settings_double_tap_open_stats">Abrir Estadísticas</string>
+    <string name="settings_double_tap_open_labels">Abrir Etiquetas</string>
+    <string name="settings_double_tap_open_settings">Abrir Ajustes</string>
+    <string name="settings_double_tap_off">Desactivada</string>
 </resources>

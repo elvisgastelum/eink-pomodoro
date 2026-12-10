@@ -4,15 +4,13 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +33,7 @@ import com.elvisgastelum.einkpomodoro.data.portability.DataTransfer
 import com.elvisgastelum.einkpomodoro.data.portability.ExportResult
 import com.elvisgastelum.einkpomodoro.data.portability.ImportResult
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
 import com.elvisgastelum.einkpomodoro.permissions.AppPermission
@@ -45,6 +44,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRow
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayoutScope
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkStepper
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkToggle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
@@ -60,7 +61,10 @@ private const val MAX_WORK_MINUTES = 180
 private const val MAX_BREAK_MINUTES = 60
 private const val MAX_INTERVAL = 12
 
-/** The settings screen body: edits [store], shows [permissionStatus] and opens its system screens. */
+/**
+ * The settings screen body: edits [store], shows [permissionStatus] and opens its system screens.
+ * The screen is paged: each section starts a page, and the banners stay above the pages.
+ */
 @Composable
 internal fun SettingsContent(
     store: SettingsStore,
@@ -89,8 +93,27 @@ internal fun SettingsContent(
         }
     }
 
+    // The paged layout's content lambdas are not composable, so composable state is hoisted here.
+    val context = LocalContext.current
+    val permissionStates by permissionStatus.states.collectAsState()
+
+    // Returning from system settings changes a permission outside the app.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, permissionStatus) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionStatus.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val dataRows = if (dataTransfer != null) {
+        rememberDataTransferRows(dataTransfer, onMessage = { transferMessage = it })
+    } else {
+        null
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Banners stay outside the scroll so a failure is always visible.
+        // Banners sit above the pages so a failure is always visible.
         if (writeFailed) {
             EinkBanner(
                 message = stringResource(R.string.settings_error_write),
@@ -115,59 +138,75 @@ internal fun SettingsContent(
                 onAction = { transferMessage = null },
             )
         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(EinkSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(EinkSpacing.md),
+        EinkPagedLayout(
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(EinkSpacing.lg),
+            rowSpacing = EinkSpacing.md,
         ) {
-            BasicText(
-                text = stringResource(R.string.nav_title_settings),
-                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
-                style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
-            )
-            EinkButton(
-                text = stringResource(R.string.nav_back_to_timer),
-                onClick = { navigate(Routes.TIMER) },
-            )
-            BasicText(
-                text = stringResource(R.string.settings_note),
-                style = EinkTheme.typography.body.copy(color = EinkTheme.colors.content),
-            )
             val current = settings
+            timerSection(current, navigate, ::write)
             if (current != null) {
-                TimerSection(current, ::write)
-                DisplaySection(current, ::write)
-                AlertsSection(current, hasVibrator, ::write)
-                PermissionsSection(permissionStatus, onOpenFailed = { openFailed = true })
-                if (dataTransfer != null) {
-                    DataSection(dataTransfer, onMessage = { transferMessage = it })
-                }
+                displaySection(current, ::write)
+                doubleTapSection(current, ::write)
+                alertsSection(current, hasVibrator, ::write)
+                permissionsSection(permissionStatus, permissionStates, context, onOpenFailed = { openFailed = true })
+                if (dataRows != null) dataSection(dataRows)
             }
         }
     }
 }
 
-@Composable
-private fun TimerSection(settings: Settings, write: (suspend SettingsStore.() -> Unit) -> Unit) {
-    Heading(stringResource(R.string.settings_timer_heading))
-    DurationStepper(R.string.settings_work_label, settings.workMinutes, MAX_WORK_MINUTES) {
-        write { setWorkMinutes(it) }
+private fun EinkPagedLayoutScope.timerSection(
+    settings: Settings?,
+    navigate: (String) -> Unit,
+    write: (suspend SettingsStore.() -> Unit) -> Unit,
+) {
+    section("timer") {
+        row("title") {
+            BasicText(
+                text = stringResource(R.string.nav_title_settings),
+                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+                style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
+            )
+        }
+        row("back") {
+            EinkButton(
+                text = stringResource(R.string.nav_back_to_timer),
+                onClick = { navigate(Routes.TIMER) },
+            )
+        }
+        row("note") {
+            BasicText(
+                text = stringResource(R.string.settings_note),
+                style = EinkTheme.typography.body.copy(color = EinkTheme.colors.content),
+            )
+        }
+        if (settings != null) {
+            row("heading") { Heading(stringResource(R.string.settings_timer_heading)) }
+            row("work") {
+                DurationStepper(R.string.settings_work_label, settings.workMinutes, MAX_WORK_MINUTES) {
+                    write { setWorkMinutes(it) }
+                }
+            }
+            row("shortBreak") {
+                DurationStepper(R.string.settings_short_break_label, settings.shortBreakMinutes, MAX_BREAK_MINUTES) {
+                    write { setShortBreakMinutes(it) }
+                }
+            }
+            row("longBreak") {
+                DurationStepper(R.string.settings_long_break_label, settings.longBreakMinutes, MAX_BREAK_MINUTES) {
+                    write { setLongBreakMinutes(it) }
+                }
+            }
+            row("interval") {
+                EinkStepper(
+                    value = settings.longBreakInterval,
+                    onValueChange = { write { setLongBreakInterval(it) } },
+                    label = stringResource(R.string.settings_interval_label),
+                    range = 1..maxOf(MAX_INTERVAL, settings.longBreakInterval),
+                )
+            }
+        }
     }
-    DurationStepper(R.string.settings_short_break_label, settings.shortBreakMinutes, MAX_BREAK_MINUTES) {
-        write { setShortBreakMinutes(it) }
-    }
-    DurationStepper(R.string.settings_long_break_label, settings.longBreakMinutes, MAX_BREAK_MINUTES) {
-        write { setLongBreakMinutes(it) }
-    }
-    EinkStepper(
-        value = settings.longBreakInterval,
-        onValueChange = { write { setLongBreakInterval(it) } },
-        label = stringResource(R.string.settings_interval_label),
-        range = 1..maxOf(MAX_INTERVAL, settings.longBreakInterval),
-    )
 }
 
 /** A minutes stepper whose upper bound widens to [value] so a larger stored value is never clamped. */
@@ -183,103 +222,190 @@ private fun DurationStepper(labelRes: Int, value: Int, max: Int, onValueChange: 
     )
 }
 
-@Composable
-private fun DisplaySection(settings: Settings, write: (suspend SettingsStore.() -> Unit) -> Unit) {
-    Heading(stringResource(R.string.settings_display_heading))
-    EinkChoiceGroup(
-        options = listOf(
-            EinkChoice(DisplayCadence.PerMinute, stringResource(R.string.settings_cadence_per_minute)),
-            EinkChoice(DisplayCadence.PerSecond, stringResource(R.string.settings_cadence_per_second)),
-        ),
-        selected = settings.displayCadence,
-        onSelect = { write { setDisplayCadence(it) } },
-        label = stringResource(R.string.settings_cadence_label),
-    )
-    EinkChoiceGroup(
-        options = listOf(
-            EinkChoice(ThemeMode.Light, stringResource(R.string.settings_theme_light)),
-            EinkChoice(ThemeMode.Dark, stringResource(R.string.settings_theme_dark)),
-            EinkChoice(ThemeMode.FollowSystem, stringResource(R.string.settings_theme_follow_system)),
-        ),
-        selected = settings.theme,
-        onSelect = { write { setTheme(it) } },
-        label = stringResource(R.string.settings_theme_label),
-    )
-    EinkToggle(
-        checked = settings.keepScreenOn,
-        onCheckedChange = { write { setKeepScreenOn(it) } },
-        label = stringResource(R.string.settings_keep_screen_on),
-    )
+private fun EinkPagedLayoutScope.displaySection(
+    settings: Settings,
+    write: (suspend SettingsStore.() -> Unit) -> Unit,
+) {
+    section("display") {
+        row("heading") { Heading(stringResource(R.string.settings_display_heading)) }
+        row("cadence") {
+            EinkChoiceGroup(
+                options = listOf(
+                    EinkChoice(DisplayCadence.PerMinute, stringResource(R.string.settings_cadence_per_minute)),
+                    EinkChoice(DisplayCadence.PerSecond, stringResource(R.string.settings_cadence_per_second)),
+                ),
+                selected = settings.displayCadence,
+                onSelect = { write { setDisplayCadence(it) } },
+                label = stringResource(R.string.settings_cadence_label),
+            )
+        }
+        row("theme") {
+            EinkChoiceGroup(
+                options = listOf(
+                    EinkChoice(ThemeMode.Light, stringResource(R.string.settings_theme_light)),
+                    EinkChoice(ThemeMode.Dark, stringResource(R.string.settings_theme_dark)),
+                    EinkChoice(ThemeMode.FollowSystem, stringResource(R.string.settings_theme_follow_system)),
+                ),
+                selected = settings.theme,
+                onSelect = { write { setTheme(it) } },
+                label = stringResource(R.string.settings_theme_label),
+            )
+        }
+        row("keepScreenOn") {
+            EinkToggle(
+                checked = settings.keepScreenOn,
+                onCheckedChange = { write { setKeepScreenOn(it) } },
+                label = stringResource(R.string.settings_keep_screen_on),
+            )
+        }
+    }
 }
 
-@Composable
-private fun AlertsSection(
+private fun EinkPagedLayoutScope.doubleTapSection(
+    settings: Settings,
+    write: (suspend SettingsStore.() -> Unit) -> Unit,
+) {
+    section("doubleTap") {
+        row("heading") { Heading(stringResource(R.string.settings_double_tap_heading)) }
+        // One paged row per choice, so at large font sizes the choices flow onto the next page
+        // instead of one tall group being clipped.
+        rows(DoubleTapAction.entries, key = { it.key }) { action ->
+            EinkChoiceGroup(
+                options = listOf(EinkChoice(action, stringResource(doubleTapLabel(action)))),
+                selected = settings.doubleTapAction,
+                onSelect = { write { setDoubleTapAction(it) } },
+            )
+        }
+    }
+}
+
+private fun doubleTapLabel(action: DoubleTapAction): Int = when (action) {
+    DoubleTapAction.RefreshScreen -> R.string.settings_double_tap_refresh_screen
+    DoubleTapAction.StartPauseTimer -> R.string.settings_double_tap_start_pause_timer
+    DoubleTapAction.SkipToNextSession -> R.string.settings_double_tap_skip_to_next_session
+    DoubleTapAction.OpenStats -> R.string.settings_double_tap_open_stats
+    DoubleTapAction.OpenLabels -> R.string.settings_double_tap_open_labels
+    DoubleTapAction.OpenSettings -> R.string.settings_double_tap_open_settings
+    DoubleTapAction.Off -> R.string.settings_double_tap_off
+}
+
+private fun EinkPagedLayoutScope.alertsSection(
     settings: Settings,
     hasVibrator: Boolean,
     write: (suspend SettingsStore.() -> Unit) -> Unit,
 ) {
-    Heading(stringResource(R.string.settings_alerts_heading))
-    EinkToggle(
-        checked = settings.soundEnabled,
-        onCheckedChange = { write { setSoundEnabled(it) } },
-        label = stringResource(R.string.settings_sound),
-    )
-    if (hasVibrator) {
-        EinkToggle(
-            checked = settings.vibrationEnabled,
-            onCheckedChange = { write { setVibrationEnabled(it) } },
-            label = stringResource(R.string.settings_vibration),
-        )
-    }
-    EinkToggle(
-        checked = settings.fullScreenAlertEnabled,
-        onCheckedChange = { write { setFullScreenAlertEnabled(it) } },
-        label = stringResource(R.string.settings_full_screen_alert),
-    )
-    EinkToggle(
-        checked = settings.autoStartEnabled,
-        onCheckedChange = { write { setAutoStartEnabled(it) } },
-        label = stringResource(R.string.settings_auto_start),
-    )
-}
-
-@Composable
-private fun PermissionsSection(permissionStatus: PermissionStatus, onOpenFailed: () -> Unit) {
-    val context = LocalContext.current
-    val states by permissionStatus.states.collectAsState()
-
-    // Returning from system settings changes a permission outside the app.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, permissionStatus) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permissionStatus.refresh()
+    section("alerts") {
+        row("heading") { Heading(stringResource(R.string.settings_alerts_heading)) }
+        row("sound") {
+            EinkToggle(
+                checked = settings.soundEnabled,
+                onCheckedChange = { write { setSoundEnabled(it) } },
+                label = stringResource(R.string.settings_sound),
+            )
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    Heading(stringResource(R.string.settings_permissions_heading))
-    AppPermission.entries.filter { permissionStatus.isApplicable(it) }.forEach { permission ->
-        EinkListRow(
-            title = stringResource(permissionName(permission)),
-            supportingText = stringResource(
-                if (states[permission] == PermissionState.GRANTED) {
-                    R.string.settings_permission_allowed
-                } else {
-                    R.string.settings_permission_denied
-                },
-            ),
-            onClick = { openSystemSettings(context, permissionStatus, permission, onOpenFailed) },
-        )
+        if (hasVibrator) {
+            row("vibration") {
+                EinkToggle(
+                    checked = settings.vibrationEnabled,
+                    onCheckedChange = { write { setVibrationEnabled(it) } },
+                    label = stringResource(R.string.settings_vibration),
+                )
+            }
+        }
+        row("fullScreenAlert") {
+            EinkToggle(
+                checked = settings.fullScreenAlertEnabled,
+                onCheckedChange = { write { setFullScreenAlertEnabled(it) } },
+                label = stringResource(R.string.settings_full_screen_alert),
+            )
+        }
+        row("autoStart") {
+            EinkToggle(
+                checked = settings.autoStartEnabled,
+                onCheckedChange = { write { setAutoStartEnabled(it) } },
+                label = stringResource(R.string.settings_auto_start),
+            )
+        }
     }
 }
 
-/** Export and import rows that hand a picked document to [dataTransfer] and report through [onMessage]. */
+private fun EinkPagedLayoutScope.permissionsSection(
+    permissionStatus: PermissionStatus,
+    states: Map<AppPermission, PermissionState>,
+    context: Context,
+    onOpenFailed: () -> Unit,
+) {
+    section("permissions") {
+        row("heading") { Heading(stringResource(R.string.settings_permissions_heading)) }
+        rows(AppPermission.entries.filter { permissionStatus.isApplicable(it) }, key = { it.name }) { permission ->
+            EinkListRow(
+                title = stringResource(permissionName(permission)),
+                supportingText = stringResource(
+                    if (states[permission] == PermissionState.GRANTED) {
+                        R.string.settings_permission_allowed
+                    } else {
+                        R.string.settings_permission_denied
+                    },
+                ),
+                onClick = { openSystemSettings(context, permissionStatus, permission, onOpenFailed) },
+            )
+        }
+    }
+}
+
+private fun EinkPagedLayoutScope.dataSection(dataRows: DataTransferRows) {
+    section("data") {
+        row("heading") { Heading(stringResource(R.string.portability_heading)) }
+        row("export") {
+            val busy = dataRows.busy
+            EinkListRow(
+                title = stringResource(R.string.portability_export_title),
+                supportingText = stringResource(
+                    if (busy == R.string.portability_exporting) {
+                        R.string.portability_exporting
+                    } else {
+                        R.string.portability_export_supporting
+                    },
+                ),
+                enabled = busy == null,
+                onClick = dataRows.export,
+            )
+        }
+        row("import") {
+            val busy = dataRows.busy
+            EinkListRow(
+                title = stringResource(R.string.portability_import_title),
+                supportingText = stringResource(
+                    if (busy == R.string.portability_importing) {
+                        R.string.portability_importing
+                    } else {
+                        R.string.portability_import_supporting
+                    },
+                ),
+                enabled = busy == null,
+                onClick = dataRows.import,
+            )
+        }
+    }
+}
+
+/** What the export and import rows need: whether a transfer runs ([busy]) and how to start each. */
+private class DataTransferRows(
+    private val busyState: State<Int?>,
+    val export: () -> Unit,
+    val import: () -> Unit,
+) {
+    /** The supporting-text string of the running transfer, or null when idle. */
+    val busy: Int? get() = busyState.value
+}
+
+/** Export and import launchers that hand a picked document to [dataTransfer] and report through [onMessage]. */
 @Composable
-private fun DataSection(dataTransfer: DataTransfer, onMessage: (String) -> Unit) {
+private fun rememberDataTransferRows(dataTransfer: DataTransfer, onMessage: (String) -> Unit): DataTransferRows {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf<Int?>(null) }
+    val busyState = remember { mutableStateOf<Int?>(null) }
+    var busy by busyState
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -325,22 +451,10 @@ private fun DataSection(dataTransfer: DataTransfer, onMessage: (String) -> Unit)
         }
     }
 
-    Heading(stringResource(R.string.portability_heading))
-    EinkListRow(
-        title = stringResource(R.string.portability_export_title),
-        supportingText = stringResource(
-            if (busy == R.string.portability_exporting) R.string.portability_exporting else R.string.portability_export_supporting,
-        ),
-        enabled = busy == null,
-        onClick = { if (busy == null) exportLauncher.launch("eink-pomodoro-${LocalDate.now()}.json") },
-    )
-    EinkListRow(
-        title = stringResource(R.string.portability_import_title),
-        supportingText = stringResource(
-            if (busy == R.string.portability_importing) R.string.portability_importing else R.string.portability_import_supporting,
-        ),
-        enabled = busy == null,
-        onClick = {
+    return DataTransferRows(
+        busyState = busyState,
+        export = { if (busy == null) exportLauncher.launch("eink-pomodoro-${LocalDate.now()}.json") },
+        import = {
             if (busy == null) {
                 importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             }

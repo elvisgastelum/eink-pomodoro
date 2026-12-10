@@ -5,4 +5,13 @@
     <string name="designsystem_paged_page_of">Page %1$d of %2$d</string>
     <!-- Paged layout: content description of a page dot on the rail. %1$d is the page number. -->
     <string name="designsystem_paged_go_to_page">Go to page %1$d</string>
+    <!-- Settings: double-tap action picker; the heading and its 7 choices. -->
+    <string name="settings_double_tap_heading">Double-tap action</string>
+    <string name="settings_double_tap_refresh_screen">Refresh screen</string>
+    <string name="settings_double_tap_start_pause_timer">Start/pause timer</string>
+    <string name="settings_double_tap_skip_to_next_session">Skip to next session</string>
+    <string name="settings_double_tap_open_stats">Open Stats</string>
+    <string name="settings_double_tap_open_labels">Open Labels</string>
+    <string name="settings_double_tap_open_settings">Open Settings</string>
+    <string name="settings_double_tap_off">Off</string>
 </resources>
