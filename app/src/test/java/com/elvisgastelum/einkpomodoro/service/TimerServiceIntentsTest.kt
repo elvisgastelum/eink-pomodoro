@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.service
 import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -22,8 +23,8 @@ class TimerServiceIntentsTest {
     @Test
     fun startPendingIntentsAreDistinctPerLabelAndKeepTheirOwnLabelExtra() {
         val none = TimerServiceIntents.pendingIntent(app, TimerServiceIntents.start(app))
-        val seven = TimerServiceIntents.pendingIntent(app, TimerServiceIntents.start(app, 7))
-        val eight = TimerServiceIntents.pendingIntent(app, TimerServiceIntents.start(app, 8))
+        val seven = TimerServiceIntents.pendingIntent(app, TimerServiceIntents.start(app, LabelChoice.Chosen(7L)))
+        val eight = TimerServiceIntents.pendingIntent(app, TimerServiceIntents.start(app, LabelChoice.Chosen(8L)))
 
         assertNotEquals(none, seven)
         assertNotEquals(none, eight)
@@ -35,9 +36,26 @@ class TimerServiceIntentsTest {
     }
 
     @Test
+    fun labelChoicesRoundTripWithDistinctIdentifiers() {
+        val default = TimerServiceIntents.start(app)
+        val none = TimerServiceIntents.start(app, LabelChoice.None)
+        val seven = TimerServiceIntents.start(app, LabelChoice.Chosen(7L))
+
+        assertNull(default.identifier)
+        assertEquals("label:none", none.identifier)
+        assertEquals("label:7", seven.identifier)
+        assertFalse(default.hasExtra(TimerServiceIntents.EXTRA_NO_LABEL))
+        assertFalse(seven.hasExtra(TimerServiceIntents.EXTRA_NO_LABEL))
+        assertFalse(none.hasExtra(TimerServiceIntents.EXTRA_LABEL_ID))
+        assertEquals(TimerAction.Start(LabelChoice.Default), TimerServiceIntents.actionOf(default))
+        assertEquals(TimerAction.Start(LabelChoice.None), TimerServiceIntents.actionOf(none))
+        assertEquals(TimerAction.Start(LabelChoice.Chosen(7L)), TimerServiceIntents.actionOf(seven))
+    }
+
+    @Test
     fun actionOfMapsEachIntentActionToItsTimerAction() {
-        assertEquals(TimerAction.Start(null), TimerServiceIntents.actionOf(TimerServiceIntents.start(app)))
-        assertEquals(TimerAction.Start(7L), TimerServiceIntents.actionOf(TimerServiceIntents.start(app, 7)))
+        assertEquals(TimerAction.Start(LabelChoice.Default), TimerServiceIntents.actionOf(TimerServiceIntents.start(app)))
+        assertEquals(TimerAction.Start(LabelChoice.Chosen(7L)), TimerServiceIntents.actionOf(TimerServiceIntents.start(app, LabelChoice.Chosen(7L))))
         assertEquals(TimerAction.Pause, TimerServiceIntents.actionOf(TimerServiceIntents.pause(app)))
         assertEquals(TimerAction.Resume, TimerServiceIntents.actionOf(TimerServiceIntents.resume(app)))
         assertEquals(TimerAction.Skip, TimerServiceIntents.actionOf(TimerServiceIntents.skip(app)))

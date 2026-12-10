@@ -1,5 +1,6 @@
 package com.elvisgastelum.einkpomodoro.service
 
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.SessionStatus
@@ -34,6 +35,16 @@ class TimerEngineTest {
     @After
     fun tearDown() {
         h.close()
+    }
+
+    @Test
+    fun startWithNoLabelChoiceYieldsAnUnlabeledWorkSession() {
+        val transition = h.execute(TimerAction.Start(LabelChoice.None))
+
+        assertTrue(transition.accepted)
+        val session = transition.after.session!!
+        assertEquals(Phase.WORK, session.phase)
+        assertNull(session.labelId)
     }
 
     @Test

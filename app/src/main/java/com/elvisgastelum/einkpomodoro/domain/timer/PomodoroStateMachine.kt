@@ -106,8 +106,13 @@ class PomodoroStateMachine(
     private fun start(state: TimerState, command: TimerCommand.Start): TimerOutcome {
         if (state.session != null) return reject(state, Rejection.NOT_IDLE)
         val phase = state.nextPhase
-        val label = if (phase == Phase.WORK) command.labelId ?: state.lastLabelId else null
-        val lastLabel = if (phase == Phase.WORK && command.labelId != null) command.labelId else state.lastLabelId
+        val label = when (val choice = command.label) {
+            is LabelChoice.Chosen -> choice.labelId
+            LabelChoice.None -> null
+            LabelChoice.Default -> command.defaultLabelId
+        }
+        val chosen = (command.label as? LabelChoice.Chosen)?.labelId
+        val lastLabel = if (phase == Phase.WORK && chosen != null) chosen else state.lastLabelId
         val begun = begin(state, phase, command.settings, label).copy(lastLabelId = lastLabel)
         return TimerOutcome(begun)
     }
@@ -159,7 +164,8 @@ class PomodoroStateMachine(
         val run = session.run as? RunState.Running ?: return reject(state, Rejection.NOT_RUNNING)
         if (run.deadline.remaining(clock) > 0) return reject(state, Rejection.NOT_EXPIRED)
         if (bootKnownToHaveChanged(run.deadline)) return missed(state, session, run.deadline)
-        return finishCompleted(state, session, command.settings, command.serviceAlive && command.settings.autoStart)
+        val autoStart = command.serviceAlive && command.settings.autoStart
+        return finishCompleted(state, session, command.settings, autoStart, command.defaultLabelId)
     }
 
     private fun missed(state: TimerState, session: ActiveSession, deadline: Deadline): TimerOutcome {
@@ -172,6 +178,7 @@ class PomodoroStateMachine(
         session: ActiveSession,
         settings: TimerSettings,
         autoStart: Boolean,
+        defaultLabelId: Long? = null,
     ): TimerOutcome {
         val rec = record(session, SessionStatus.COMPLETED, clock.wallNow(), focused(session))
         var counter = state.counter
@@ -188,7 +195,7 @@ class PomodoroStateMachine(
             next = Phase.WORK
         }
         val idle = state.copy(counter = counter, nextPhase = next, session = null)
-        val result = if (autoStart) begin(idle, next, settings, idle.lastLabelId) else idle
+        val result = if (autoStart) begin(idle, next, settings, defaultLabelId) else idle
         return TimerOutcome(result, rec)
     }
 

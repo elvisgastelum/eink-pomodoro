@@ -23,8 +23,13 @@ class PomodoroStateMachineTest {
     )
     private val defaults = TimerSettings()
 
-    private fun start(state: TimerState, settings: TimerSettings = defaults, labelId: Long? = null): TimerState {
-        val out = machine.reduce(state, TimerCommand.Start(settings, labelId))
+    private fun start(
+        state: TimerState,
+        settings: TimerSettings = defaults,
+        label: LabelChoice = LabelChoice.Default,
+        defaultLabelId: Long? = null,
+    ): TimerState {
+        val out = machine.reduce(state, TimerCommand.Start(settings, label, defaultLabelId))
         assertTrue(out.accepted)
         return out.state
     }
@@ -33,6 +38,7 @@ class PomodoroStateMachineTest {
         state: TimerState,
         settings: TimerSettings = defaults,
         serviceAlive: Boolean = true,
+        defaultLabelId: Long? = null,
     ): TimerOutcome {
         val session = state.session!!
         val remaining = when (val run = session.run) {
@@ -40,7 +46,7 @@ class PomodoroStateMachineTest {
             is RunState.Paused -> run.remainingMs
         }
         clock.advanceBy(remaining)
-        return machine.reduce(state, TimerCommand.Complete(settings, serviceAlive))
+        return machine.reduce(state, TimerCommand.Complete(settings, serviceAlive, defaultLabelId))
     }
 
     /** Runs a full work session to completion and returns the idle (or auto-started) state. */
@@ -56,7 +62,7 @@ class PomodoroStateMachineTest {
 
     @Test
     fun rule1_pomodoroCountsOnlyCompletedWork() {
-        val work = start(TimerState(), labelId = 3L)
+        val work = start(TimerState(), label = LabelChoice.Chosen(3L))
         val done = complete(work)
         val workRecord = done.record!!
         assertEquals(SessionStatus.COMPLETED, workRecord.status)
@@ -82,7 +88,7 @@ class PomodoroStateMachineTest {
     @Test
     fun rule1_skipWorkRecordsExactPartialFocusExcludingPauses() {
         val startWall = clock.wall
-        var state = start(TimerState(), labelId = 7L)
+        var state = start(TimerState(), label = LabelChoice.Chosen(7L))
         clock.advanceBy(7 * min + 30_000L)
         state = machine.reduce(state, TimerCommand.Pause).state
         clock.advanceBy(10 * min)
@@ -106,7 +112,7 @@ class PomodoroStateMachineTest {
 
     @Test
     fun rule1_resetWorkRecordsExactPartialFocus() {
-        var state = start(TimerState(), labelId = 2L)
+        var state = start(TimerState(), label = LabelChoice.Chosen(2L))
         clock.advanceBy(7 * min + 30_000L)
         state = machine.reduce(state, TimerCommand.Pause).state
         clock.advanceBy(10 * min)
@@ -129,7 +135,7 @@ class PomodoroStateMachineTest {
     @Test
     fun rule1_breakRecordsHaveZeroFocusAndNoLabel() {
         val afterWork = finishWork(TimerState(), defaults)
-        var state = start(afterWork, labelId = 99L)
+        var state = start(afterWork, label = LabelChoice.Chosen(99L))
         clock.advanceBy(2 * min)
         val out = machine.reduce(state, TimerCommand.Skip)
         val rec = out.record!!
@@ -236,7 +242,7 @@ class PomodoroStateMachineTest {
     @Test
     fun rule3_restoreAfterPowerOffPastEndProducesSingleMissed() {
         val settings = TimerSettings(autoStart = true)
-        val state = start(TimerState(), settings, labelId = 4L)
+        val state = start(TimerState(), settings, label = LabelChoice.Chosen(4L))
         val startWall = state.session!!.startWall
         val endWall = (state.session!!.run as RunState.Running).deadline.wallEndMs
         clock.advanceBy(5 * min)
@@ -413,24 +419,56 @@ class PomodoroStateMachineTest {
     }
 
     @Test
-    fun rule6_workStartedWithoutPickUsesLastUsedLabel() {
-        var state = start(TimerState(), labelId = 5L)
+    fun rule6_chosenLabelIsRecordedAndRemembered() {
+        val state = start(TimerState(), label = LabelChoice.Chosen(5L), defaultLabelId = 9L)
         assertEquals(5L, state.session!!.labelId)
         assertEquals(5L, state.lastLabelId)
-        state = finishWork(state)
-        state = finishBreak(state)
-        state = start(state)
-        assertEquals(5L, state.session!!.labelId)
+    }
 
-        // Auto-started work takes it too.
+    @Test
+    fun rule6_defaultChoiceUsesDefaultLabelId() {
+        val state = start(TimerState(), defaultLabelId = 5L)
+        assertEquals(5L, state.session!!.labelId)
+    }
+
+    @Test
+    fun rule6_defaultChoiceWithoutDefaultHasNoLabelEvenWhenStateRemembersOne() {
+        val state = start(TimerState(lastLabelId = 5L), defaultLabelId = null)
+        assertNull(state.session!!.labelId)
+    }
+
+    @Test
+    fun rule6_noneChoiceRecordsNoLabelEvenWithDefaultAndRememberedLabel() {
+        val state = start(TimerState(lastLabelId = 5L), label = LabelChoice.None, defaultLabelId = 6L)
+        assertNull(state.session!!.labelId)
+    }
+
+    @Test
+    fun rule6_noneAndDefaultChoicesDoNotChangeLastLabelId() {
+        assertEquals(5L, start(TimerState(lastLabelId = 5L), label = LabelChoice.None, defaultLabelId = 6L).lastLabelId)
+        assertEquals(5L, start(TimerState(lastLabelId = 5L), defaultLabelId = 6L).lastLabelId)
+    }
+
+    @Test
+    fun rule6_autoStartedWorkTakesCompleteDefaultLabelId() {
         val auto = TimerSettings(autoStart = true, longBreakEvery = 1)
-        var s = start(TimerState(), auto, labelId = 8L)
-        s = complete(s, auto, serviceAlive = true).state // auto-starts long break
+        var s = start(TimerState(), auto, label = LabelChoice.Chosen(8L))
+        s = complete(s, auto, serviceAlive = true, defaultLabelId = 8L).state // auto-starts long break
         assertEquals(Phase.LONG_BREAK, s.session!!.phase)
         assertNull(s.session!!.labelId)
-        s = complete(s, auto, serviceAlive = true).state // auto-starts work
+        s = complete(s, auto, serviceAlive = true, defaultLabelId = 8L).state // auto-starts work
         assertEquals(Phase.WORK, s.session!!.phase)
         assertEquals(8L, s.session!!.labelId)
+    }
+
+    @Test
+    fun rule6_autoStartedWorkWithoutDefaultHasNoLabel() {
+        val auto = TimerSettings(autoStart = true, longBreakEvery = 1)
+        var s = start(TimerState(lastLabelId = 8L), auto, label = LabelChoice.Chosen(8L))
+        s = complete(s, auto, serviceAlive = true).state
+        s = complete(s, auto, serviceAlive = true).state
+        assertEquals(Phase.WORK, s.session!!.phase)
+        assertNull(s.session!!.labelId)
     }
 
     // ---- Rule 7 ----
@@ -447,7 +485,7 @@ class PomodoroStateMachineTest {
 
     @Test
     fun rule7_requestThenConfirmRecordsReset() {
-        var state = start(TimerState(), labelId = 1L)
+        var state = start(TimerState(), label = LabelChoice.Chosen(1L))
         clock.advanceBy(3 * min)
         state = machine.reduce(state, TimerCommand.RequestReset).state
         assertTrue(state.session!!.resetRequested)

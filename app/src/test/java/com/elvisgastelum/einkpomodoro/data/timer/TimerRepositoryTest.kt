@@ -13,6 +13,7 @@ import com.elvisgastelum.einkpomodoro.data.db.SessionEntity
 import com.elvisgastelum.einkpomodoro.data.db.SessionPhase
 import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import com.elvisgastelum.einkpomodoro.domain.timer.PomodoroStateMachine
 import com.elvisgastelum.einkpomodoro.domain.timer.Rejection
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
@@ -116,7 +117,7 @@ class TimerRepositoryTest {
     fun completeAfterEndWritesOneCompletedRow() = runTest {
         db.labelDao().insert(LabelEntity(id = 3, uuid = "l", name = "Deep", createdAt = 1L))
         val repo = newRepository(newDataStore(newScope()))
-        val started = repo.start(labelId = 3L)
+        val started = repo.start(LabelChoice.Chosen(3L))
         val session = started.state.session!!
         clock.advanceBy(session.plannedMs)
         val done = repo.complete(serviceAlive = false)
@@ -208,7 +209,7 @@ class TimerRepositoryTest {
     @Test
     fun missingLabelRowIsStoredWithNullLabel() = runTest {
         val repo = newRepository(newDataStore(newScope()))
-        repo.start(labelId = 99L)
+        repo.start(LabelChoice.Chosen(99L))
         repo.skip()
         val row = rows().single()
         assertNull(row.labelId)
@@ -218,7 +219,7 @@ class TimerRepositoryTest {
     fun existingLabelIsKept() = runTest {
         val id = db.labelDao().insert(LabelEntity(uuid = "l", name = "Deep", createdAt = 1L))
         val repo = newRepository(newDataStore(newScope()))
-        repo.start(labelId = id)
+        repo.start(LabelChoice.Chosen(id))
         repo.skip()
         assertEquals(id, rows().single().labelId)
     }
@@ -238,10 +239,121 @@ class TimerRepositoryTest {
             }
         }
         val repo = newRepository(newDataStore(newScope()), sessionDao = failing)
-        repo.start(labelId = id)
+        repo.start(LabelChoice.Chosen(id))
         assertTrue(repo.skip().accepted)
         val row = rows().single()
         assertNull(row.labelId)
+    }
+
+    private suspend fun label(name: String, archived: Boolean = false): Long =
+        db.labelDao().insert(LabelEntity(uuid = name, name = name, archived = archived, createdAt = 1L))
+
+    @Test
+    fun chosenStartPersistsLastUsedLabel() = runTest {
+        val id = label("Deep")
+        val repo = newRepository(newDataStore(newScope()))
+        repo.start(LabelChoice.Chosen(id))
+        assertEquals(id, settingsRepository.settings.first().lastUsedLabelId)
+    }
+
+    @Test
+    fun defaultStartUsesPersistedLastUsedLabel() = runTest {
+        val id = label("Deep")
+        settingsRepository.setLastUsedLabelId(id)
+        val repo = newRepository(newDataStore(newScope()))
+        assertEquals(id, repo.start().state.session!!.labelId)
+    }
+
+    @Test
+    fun noneStartRecordsNoLabelAndKeepsLastUsedLabel() = runTest {
+        val id = label("Deep")
+        settingsRepository.setLastUsedLabelId(id)
+        val repo = newRepository(newDataStore(newScope()))
+        val outcome = repo.start(LabelChoice.None)
+        assertNull(outcome.state.session!!.labelId)
+        assertEquals(id, settingsRepository.settings.first().lastUsedLabelId)
+        repo.skip()
+        assertNull(rows().single().labelId)
+    }
+
+    @Test
+    fun archivedLastUsedLabelFallsBackToNoLabel() = runTest {
+        val id = label("Old", archived = true)
+        settingsRepository.setLastUsedLabelId(id)
+        val repo = newRepository(newDataStore(newScope()))
+        assertNull(repo.defaultLabelId.first())
+        assertNull(repo.start().state.session!!.labelId)
+    }
+
+    @Test
+    fun deletedLastUsedLabelFallsBackToNoLabel() = runTest {
+        settingsRepository.setLastUsedLabelId(404L)
+        val repo = newRepository(newDataStore(newScope()))
+        assertNull(repo.defaultLabelId.first())
+        assertNull(repo.start().state.session!!.labelId)
+    }
+
+    @Test
+    fun defaultLabelIdFlowEmitsActiveLastUsedLabel() = runTest {
+        val id = label("Deep")
+        settingsRepository.setLastUsedLabelId(id)
+        val repo = newRepository(newDataStore(newScope()))
+        assertEquals(id, repo.defaultLabelId.first())
+    }
+
+    @Test
+    fun legacyStoredLastLabelIsUsedWhenSettingUnset() = runTest {
+        val id = label("Deep")
+        val store = newDataStore(newScope())
+        TimerStateStore(store).save(TimerState(lastLabelId = id))
+        val repo = newRepository(store)
+        assertEquals(id, repo.defaultLabelId.first())
+        assertEquals(id, repo.start().state.session!!.labelId)
+    }
+
+    @Test
+    fun autoStartAfterBreakUsesDefaultLabelAndDropsArchivedOne() = runTest {
+        val id = label("Deep")
+        settingsRepository.setAutoStartEnabled(true)
+        val repo = newRepository(newDataStore(newScope()))
+        repo.start(LabelChoice.Chosen(id))
+        clock.advanceBy(repo.state.first().session!!.plannedMs)
+        repo.complete(serviceAlive = true) // work done, short break auto-starts
+        clock.advanceBy(repo.state.first().session!!.plannedMs)
+        val next = repo.complete(serviceAlive = true) // break done, work auto-starts
+        assertEquals(id, next.state.session!!.labelId)
+
+        db.labelDao().update(db.labelDao().getById(id)!!.copy(archived = true))
+        clock.advanceBy(repo.state.first().session!!.plannedMs)
+        repo.complete(serviceAlive = true)
+        clock.advanceBy(repo.state.first().session!!.plannedMs)
+        val after = repo.complete(serviceAlive = true)
+        assertNull(after.state.session!!.labelId)
+    }
+
+    @Test
+    fun rejectedStartDoesNotChangeLastUsedLabel() = runTest {
+        val a = label("A")
+        val b = label("B")
+        val repo = newRepository(newDataStore(newScope()))
+        repo.start(LabelChoice.Chosen(a))
+        assertEquals(Rejection.NOT_IDLE, repo.start(LabelChoice.Chosen(b)).rejection)
+        assertEquals(a, settingsRepository.settings.first().lastUsedLabelId)
+    }
+
+    @Test
+    fun breakStartIgnoresChosenLabelAndKeepsLastUsedLabel() = runTest {
+        val a = label("A")
+        val b = label("B")
+        val repo = newRepository(newDataStore(newScope()))
+        repo.start(LabelChoice.Chosen(a))
+        clock.advanceBy(repo.state.first().session!!.plannedMs)
+        repo.complete(serviceAlive = false) // work done, the short break is next but not started
+        val outcome = repo.start(LabelChoice.Chosen(b))
+        assertTrue(outcome.accepted)
+        assertEquals(Phase.SHORT_BREAK, outcome.state.session!!.phase)
+        assertNull(outcome.state.session.labelId)
+        assertEquals(a, settingsRepository.settings.first().lastUsedLabelId)
     }
 
     @Test
