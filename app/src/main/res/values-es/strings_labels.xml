@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="labels_new_label">Nueva etiqueta</string>
+    <string name="labels_add">Agregar</string>
+    <string name="labels_name">Nombre</string>
+    <string name="labels_active_heading">Tus etiquetas</string>
+    <string name="labels_archived_heading">Archivadas</string>
+    <string name="labels_empty">Aún no hay etiquetas. Agrega una para clasificar tus sesiones de trabajo.</string>
+    <string name="labels_rename">Renombrar</string>
+    <string name="labels_archive">Archivar</string>
+    <string name="labels_restore">Restaurar</string>
+    <string name="labels_rename_cd">Renombrar %1$s</string>
+    <string name="labels_archive_cd">Archivar %1$s</string>
+    <string name="labels_restore_cd">Restaurar %1$s</string>
+    <string name="labels_rename_title">Renombrar etiqueta</string>
+    <string name="labels_save">Guardar</string>
+    <string name="labels_error_empty">Escribe un nombre.</string>
+    <string name="labels_error_duplicate">Ya existe una etiqueta llamada %1$s.</string>
+    <string name="labels_error_duplicate_archived">Hay una etiqueta archivada llamada %1$s. Restáurala en su lugar.</string>
+    <string name="labels_error_write">No se pudo guardar la etiqueta. Inténtalo de nuevo.</string>
+    <string name="labels_dismiss">Descartar</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="labels_new_label">New label</string>
+    <string name="labels_add">Add</string>
+    <string name="labels_name">Name</string>
+    <string name="labels_active_heading">Your labels</string>
+    <string name="labels_archived_heading">Archived</string>
+    <string name="labels_empty">No labels yet. Add one to tag your work sessions.</string>
+    <string name="labels_rename">Rename</string>
+    <string name="labels_archive">Archive</string>
+    <string name="labels_restore">Restore</string>
+    <string name="labels_rename_cd">Rename %1$s</string>
+    <string name="labels_archive_cd">Archive %1$s</string>
+    <string name="labels_restore_cd">Restore %1$s</string>
+    <string name="labels_rename_title">Rename label</string>
+    <string name="labels_save">Save</string>
+    <string name="labels_error_empty">Enter a name.</string>
+    <string name="labels_error_duplicate">A label named %1$s already exists.</string>
+    <string name="labels_error_duplicate_archived">An archived label is named %1$s. Restore it instead.</string>
+    <string name="labels_error_write">Couldn\'t save the label. Try again.</string>
+    <string name="labels_dismiss">Dismiss</string>
+</resources>
