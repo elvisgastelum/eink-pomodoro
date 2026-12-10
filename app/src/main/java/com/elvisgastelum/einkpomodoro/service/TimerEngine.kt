@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.service
 import androidx.annotation.VisibleForTesting
 import com.elvisgastelum.einkpomodoro.data.timer.TimerRepository
 import com.elvisgastelum.einkpomodoro.domain.clock.Clock
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.SessionRecord
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerOutcome
@@ -42,8 +43,8 @@ sealed interface TimerAction {
     /** The event this action reports when accepted. */
     val event: TimerEvent
 
-    /** Start the next phase; [labelId] null uses the last-used label. */
-    data class Start(val labelId: Long? = null) : TimerAction {
+    /** Start the next phase; [label] says how work picks its label ([LabelChoice.Default] uses the last-used one). */
+    data class Start(val label: LabelChoice = LabelChoice.Default) : TimerAction {
         override val event: TimerEvent get() = TimerEvent.START
     }
 
@@ -151,7 +152,7 @@ class TimerEngine(
     suspend fun execute(action: TimerAction, startId: Int = NO_START_ID): TimerTransition = mutex.withLock {
         val before = repository.state.first()
         val transition = when (action) {
-            is TimerAction.Start -> transition(action, before, repository.start(action.labelId))
+            is TimerAction.Start -> transition(action, before, repository.start(action.label))
             TimerAction.Pause -> transition(action, before, repository.pause())
             TimerAction.Resume -> transition(action, before, repository.resume())
             TimerAction.Skip -> transition(action, before, repository.skip())

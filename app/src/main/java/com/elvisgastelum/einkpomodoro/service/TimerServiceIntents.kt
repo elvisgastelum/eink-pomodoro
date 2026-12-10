@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 
 /**
  * Intents that drive [TimerService]. Send each one with [Context.startForegroundService], or wrap
@@ -13,7 +14,7 @@ import android.content.Intent
  */
 object TimerServiceIntents {
 
-    /** Starts the next phase from idle. Optional [EXTRA_LABEL_ID]; without it work uses the last-used label. */
+    /** Starts the next phase from idle. Optional [EXTRA_LABEL_ID] or [EXTRA_NO_LABEL]; without either work uses the default (last-used) label. */
     const val ACTION_START = "com.elvisgastelum.einkpomodoro.action.TIMER_START"
 
     /** Pauses the running session; the service stops and keeps the paused notification. */
@@ -38,14 +39,21 @@ object TimerServiceIntents {
     /** Long: the label id for [ACTION_START]; work only. */
     const val EXTRA_LABEL_ID = "com.elvisgastelum.einkpomodoro.extra.LABEL_ID"
 
+    /** Boolean: true for an explicit "no label" [ACTION_START]; work only. */
+    const val EXTRA_NO_LABEL = "com.elvisgastelum.einkpomodoro.extra.NO_LABEL"
+
     /**
-     * [ACTION_START] intent; [labelId] null uses the last-used label. A labeled start carries an
-     * intent identifier per label, so its pending intent never replaces another label's or the
-     * label-less one.
+     * [ACTION_START] intent. [LabelChoice.Default] carries no extras and uses the default label;
+     * [LabelChoice.None] carries [EXTRA_NO_LABEL]; [LabelChoice.Chosen] carries [EXTRA_LABEL_ID]. Each
+     * explicit choice has its own intent identifier, so its pending intent never replaces another's.
      */
-    fun start(context: Context, labelId: Long? = null): Intent =
+    fun start(context: Context, label: LabelChoice = LabelChoice.Default): Intent =
         intent(context, ACTION_START).also {
-            if (labelId != null) it.putExtra(EXTRA_LABEL_ID, labelId).setIdentifier("label:$labelId")
+            when (label) {
+                is LabelChoice.Chosen -> it.putExtra(EXTRA_LABEL_ID, label.labelId).setIdentifier("label:${label.labelId}")
+                LabelChoice.None -> it.putExtra(EXTRA_NO_LABEL, true).setIdentifier("label:none")
+                LabelChoice.Default -> Unit
+            }
         }
 
     /** [ACTION_PAUSE] intent. */
@@ -79,7 +87,11 @@ object TimerServiceIntents {
     /** Maps a received intent to its action; null for a null intent or an unknown action. */
     internal fun actionOf(intent: Intent?): TimerAction? = when (intent?.action) {
         ACTION_START -> TimerAction.Start(
-            if (intent.hasExtra(EXTRA_LABEL_ID)) intent.getLongExtra(EXTRA_LABEL_ID, 0L) else null,
+            when {
+                intent.hasExtra(EXTRA_LABEL_ID) -> LabelChoice.Chosen(intent.getLongExtra(EXTRA_LABEL_ID, 0L))
+                intent.getBooleanExtra(EXTRA_NO_LABEL, false) -> LabelChoice.None
+                else -> LabelChoice.Default
+            },
         )
         ACTION_PAUSE -> TimerAction.Pause
         ACTION_RESUME -> TimerAction.Resume

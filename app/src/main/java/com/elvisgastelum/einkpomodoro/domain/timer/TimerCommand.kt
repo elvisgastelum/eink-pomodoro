@@ -4,12 +4,19 @@ package com.elvisgastelum.einkpomodoro.domain.timer
 sealed interface TimerCommand {
 
     /**
-     * Start [TimerState.nextPhase] from idle. Work takes [labelId], or the last-used label when null.
+     * Start [TimerState.nextPhase] from idle. Work takes the [label] choice: [LabelChoice.Chosen] its
+     * id, [LabelChoice.None] no label, [LabelChoice.Default] [defaultLabelId]. Breaks never carry a label.
+     * The caller (TimerRepository) resolves [defaultLabelId]; the state machine never reads it from state.
      *
      * @property settings settings to snapshot into the new session.
-     * @property labelId label picked for work; ignored for breaks.
+     * @property label how the label of a work session was picked; ignored for breaks.
+     * @property defaultLabelId the usable default label, or null when there is none.
      */
-    data class Start(val settings: TimerSettings, val labelId: Long? = null) : TimerCommand
+    data class Start(
+        val settings: TimerSettings,
+        val label: LabelChoice = LabelChoice.Default,
+        val defaultLabelId: Long? = null,
+    ) : TimerCommand
 
     /** Freeze a running session. */
     data object Pause : TimerCommand
@@ -35,8 +42,14 @@ sealed interface TimerCommand {
      *
      * @property settings current settings, used only for an auto-started next session.
      * @property serviceAlive whether the timer service is alive to start the next session.
+     * @property defaultLabelId label for an auto-started work session, resolved by the caller
+     *   (TimerRepository); null means no label.
      */
-    data class Complete(val settings: TimerSettings, val serviceAlive: Boolean) : TimerCommand
+    data class Complete(
+        val settings: TimerSettings,
+        val serviceAlive: Boolean,
+        val defaultLabelId: Long? = null,
+    ) : TimerCommand
 
     /**
      * Called once after process start or boot with the persisted state. Past the end, a boot not

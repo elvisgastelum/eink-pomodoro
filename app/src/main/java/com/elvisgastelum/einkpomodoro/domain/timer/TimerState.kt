@@ -58,7 +58,8 @@ data class ActiveSession(
  *
  * @property nextPhase phase the next start begins.
  * @property counter today's completed work sessions.
- * @property lastLabelId last label the user picked, reused when none is given.
+ * @property lastLabelId legacy last label the user picked; used only as a fallback default when
+ *   `Settings.lastUsedLabelId` is unset.
  * @property session the session in progress, or null when idle.
  */
 data class TimerState(
