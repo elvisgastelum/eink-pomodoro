@@ -42,7 +42,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Unit) {
-    val labels by repository.observeAll().collectAsState(initial = null)
+    val labelsFlow = remember(repository) { repository.observeAll() }
+    val labels by labelsFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
 
     var newName by remember { mutableStateOf("") }
@@ -68,13 +69,19 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
         }
     }
 
-    fun submitNew() = write({ repository.create(newName) }) { result ->
-        if (result is LabelWriteResult.Saved) {
-            newName = ""
-            writeFailed = false
-            newError = null
-        } else {
-            newError = result
+    fun submitNew() {
+        val submitted = newName
+        write({ repository.create(submitted) }) { result ->
+            if (result is LabelWriteResult.Saved) {
+                // Keep text the user typed while the write was in flight.
+                if (newName == submitted) {
+                    newName = ""
+                    newError = null
+                }
+                writeFailed = false
+            } else {
+                newError = result
+            }
         }
     }
 

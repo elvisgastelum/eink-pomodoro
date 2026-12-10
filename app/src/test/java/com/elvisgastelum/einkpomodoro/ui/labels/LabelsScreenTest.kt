@@ -27,6 +27,7 @@ import com.elvisgastelum.einkpomodoro.data.db.LabelDao
 import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.data.db.PomodoroDatabase
 import com.elvisgastelum.einkpomodoro.data.labels.LabelRepository
+import com.elvisgastelum.einkpomodoro.data.labels.LabelWriteResult
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -149,6 +150,17 @@ class LabelsScreenTest {
     }
 
     @Test
+    fun duplicateOfArchivedNameShowsArchivedError() {
+        val id = (seed("Work") as LabelWriteResult.Saved).id
+        runBlocking { repo().archive(id) }
+        show()
+        add("work")
+        waitForNode(errorIs(str(R.string.labels_error_duplicate_archived, "Work")))
+        rule.onNode(errorIs(str(R.string.labels_error_duplicate_archived, "Work"))).assertExists()
+        assertEquals(1, runBlocking { dao.observeAll().first().size })
+    }
+
+    @Test
     fun renameViaDialogChangesRow() {
         seed("Work")
         show()
@@ -173,7 +185,10 @@ class LabelsScreenTest {
         show()
         rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work")).performClick()
         waitForDescription(R.string.labels_restore_cd, "Work", present = true)
+        rule.onNodeWithText(str(R.string.labels_active_heading))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         rule.onNodeWithText(str(R.string.labels_archived_heading)).assertExists()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         rule.onNodeWithContentDescription(str(R.string.labels_restore_cd, "Work")).assertExists()
         assertEquals(0, runBlocking { dao.observeActive().first().size })
         assertEquals(1, runBlocking { dao.observeAll().first().size })

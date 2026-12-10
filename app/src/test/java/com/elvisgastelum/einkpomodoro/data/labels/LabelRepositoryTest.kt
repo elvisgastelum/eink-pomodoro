@@ -140,6 +140,15 @@ class LabelRepositoryTest {
         assertEquals(listOf("Work"), rows().map { it.name })
         assertEquals(listOf(false), rows().map { it.archived })
     }
+
+    @Test
+    fun databaseFailureOnRestoreIsWriteFailed() = runTest {
+        val id = (repository.create("Work") as LabelWriteResult.Saved).id
+        repository.archive(id)
+        val failing = LabelRepository(ThrowingLabelDao(dao), clock) { "uuid-x" }
+        assertEquals(LabelWriteResult.WriteFailed, failing.restore(id))
+        assertEquals(listOf(true), rows().map { it.archived })
+    }
 }
 
 /** Delegates reads to [delegate] and throws [SQLiteException] from every write used by labels. */
@@ -149,4 +158,6 @@ internal class ThrowingLabelDao(private val delegate: LabelDao) : LabelDao by de
     override suspend fun update(label: LabelEntity): Int = throw SQLiteException("update failed")
 
     override suspend fun archive(id: Long): Int = throw SQLiteException("archive failed")
+
+    override suspend fun unarchive(id: Long): Int = throw SQLiteException("unarchive failed")
 }

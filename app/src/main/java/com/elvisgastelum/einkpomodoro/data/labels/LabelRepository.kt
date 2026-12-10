@@ -42,8 +42,6 @@ class LabelRepository(
     private val clock: Clock,
     private val newUuid: () -> String = { UUID.randomUUID().toString() },
 ) {
-    private val writeLock = Mutex()
-
     /** Observes every label, archived included, oldest first. */
     fun observeAll(): Flow<List<LabelEntity>> = labelDao.observeAll()
 
@@ -104,6 +102,11 @@ class LabelRepository(
         } catch (e: SQLiteException) {
             LabelWriteResult.WriteFailed
         }
+
+    private companion object {
+        /** Shared by all instances so a recreated screen's repository still serializes with an in-flight write. */
+        val writeLock = Mutex()
+    }
 }
 
 /** Trims [name] and collapses every run of whitespace inside it to one space. */
