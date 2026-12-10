@@ -18,7 +18,7 @@ Commands:
 ./gradlew lint testDebugUnitTest
 ```
 
-The release APK is unsigned when no `keystore.properties` file exists.
+Release signing is optional. The signing properties file and keystore live outside the repository; pass the properties file path with the Gradle property `releaseSigningProperties` or the environment variable `RELEASE_SIGNING_PROPERTIES` (the Gradle property wins). When neither is set, or the file does not exist, the release APK is unsigned; a file missing any of `storeFile`, `storePassword`, `keyAlias` or `keyPassword` fails the build. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## License
 
