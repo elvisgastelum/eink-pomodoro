@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channel names and descriptions shown in system settings. -->
+    <string name="notification_channel_ongoing_name">Timer</string>
+    <string name="notification_channel_ongoing_description">Shows the current session</string>
+    <string name="notification_channel_session_end_name">Session end</string>
+    <string name="notification_channel_session_end_description">Alerts when a session ends</string>
+    <!-- Notification title: the current phase. -->
+    <string name="notification_phase_work">Focus</string>
+    <string name="notification_phase_short_break">Short break</string>
+    <string name="notification_phase_long_break">Long break</string>
+    <!-- Notification text; %1$s is the localized end time. -->
+    <string name="notification_until">until %1$s</string>
+    <!-- Notification text while paused; %1$d is the minutes left, rounded up. -->
+    <string name="notification_paused">Paused, %1$d min left</string>
+    <!-- Notification action buttons. -->
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
+    <string name="notification_action_skip">Skip</string>
+</resources>
