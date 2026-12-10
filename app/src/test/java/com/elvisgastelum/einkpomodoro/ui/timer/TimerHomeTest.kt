@@ -1,6 +1,8 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
+import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,11 +154,12 @@ class TimerHomeTest {
     }
 
     @Test
-    fun noticesSitBetweenSettingsAndCleanScreen() {
+    fun noticesSitFixedAbovePages() {
         state = TimerState()
         rule.setContent {
             EinkTheme {
-                Box(Modifier.requiredSize(360.dp, 900.dp)) {
+                // Fits the test window, so the notice at the top is on screen.
+                Box(Modifier.requiredSize(320.dp, 400.dp)) {
                     TimerContent(
                         state = state,
                         settings = Settings(),
@@ -170,9 +174,41 @@ class TimerHomeTest {
                 }
             }
         }
+        rule.onNodeWithTag("test_notice").assertIsDisplayed()
         val notice = rule.onNodeWithTag("test_notice").fetchSemanticsNode().positionInRoot.y
-        assertTrue(notice > top("Settings"))
-        assertTrue(notice < top("Clean screen"))
+        val title = rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().positionInRoot.y
+        assertTrue(notice < title)
+        rule.pageTo("Clean screen")
+        assertFalse(rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().layoutInfo.isPlaced)
+        rule.onNodeWithTag("test_notice").assertIsDisplayed()
+    }
+
+    @Test
+    fun noticesJoinThePagesWhenTall() {
+        state = TimerState()
+        rule.setContent {
+            EinkTheme {
+                Box(Modifier.requiredSize(320.dp, 400.dp)) {
+                    TimerContent(
+                        state = state,
+                        settings = Settings(),
+                        clock = clock,
+                        onCommand = { commands += it },
+                        navigate = { navigated += it },
+                        refreshController = RefreshController { false },
+                        labelName = labelName,
+                        batteryLevel = battery,
+                        notices = { Box(Modifier.testTag("test_notice").fillMaxWidth().height(300.dp)) },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithTag("test_notice").assertIsDisplayed()
+        val notice = rule.onNodeWithTag("test_notice").fetchSemanticsNode().positionInRoot.y
+        val title = rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().positionInRoot.y
+        assertTrue(notice < title)
+        rule.pageTo("Settings")
+        assertFalse(rule.onNodeWithTag("test_notice").fetchSemanticsNode().layoutInfo.isPlaced)
     }
 
     // b) meta line

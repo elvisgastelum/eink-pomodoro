@@ -2,6 +2,7 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -92,8 +95,10 @@ private val MENU_TEXTS = listOf(
 /**
  * Stateless body of the timer screen: an inkOS-style home inside a paged layout, so it never
  * scrolls. The first page holds the title, the clock, the date and battery line and the menu rows;
- * rows that do not fit flow onto more pages. [notices] sit after the Settings row and before the
- * Clean screen row. The phase, status and label sit in a fixed footer under the pages. A session change brings the user back to the first page.
+ * rows that do not fit flow onto more pages. [notices] sit fixed above the pages so they stay
+ * visible on every page, unless they would take more than half of the height left for notices and
+ * pages; then they are the first row of the first page. The phase, status and label sit in a fixed footer under the pages. A
+ * session change brings the user back to the first page.
  *
  * @param state the timer state, or null while it loads.
  * @param settings the settings, or null while they load. The clock, the timer rows and the footer
@@ -102,10 +107,10 @@ private val MENU_TEXTS = listOf(
  *   requests are skipped.
  * @param labelName name of the running session's label, shown in the footer; null for none.
  * @param batteryLevel source of the battery charge for the meta line.
- * @param notices extra banners shown after the Settings row and before the Clean screen row.
- *   Navigation stays above them so Labels, Stats and Settings stay on the first page, and the banner
- *   comes before the Clean screen utility row so it reaches the first page more often on
- *   mid-size screens.
+ * @param notices extra banners. They sit fixed above the pages, visible on every page, when they take
+ *   at most half of the height available to notices and pages; otherwise they are the first row of
+ *   the first page, before the title. The slot is composed twice (a hidden copy measures it), so
+ *   its content must be stateless and safe to run twice: no dialogs or one-shot effects.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -181,50 +186,83 @@ internal fun TimerContent(
             .background(EinkTheme.colors.background)
             .padding(EinkSpacing.lg),
     ) {
-        EinkPagedLayout(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            state = pagedState,
-            rowSpacing = EinkSpacing.xs,
-        ) {
-            section("home") {
-                row("title") {
-                    BasicText(
-                        text = stringResource(R.string.nav_title_timer),
-                        modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
-                        style = typography.meta.copy(color = content),
-                    )
-                }
-                if (readoutState != null) {
-                    row("clock") { ClockDigits(readoutState.value, cadence) }
-                }
-                if (readoutState != null && cadence == DisplayCadence.PerMinute &&
-                    readoutState.value.lastMinute
+        // One layout pass: the notices are measured first, then they either sit fixed above the
+        // pages or join the first page, so the pages keep their height and nothing re-lays out.
+        SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+            val width = constraints.maxWidth
+            val footer = if (state != null && settings != null) {
+                subcompose("footer") { Box { HomeFooter(state, labelName) } }
+                    .map { it.measure(Constraints(maxWidth = width)) }
+            } else {
+                emptyList()
+            }
+            val footerHeight = footer.sumOf { it.height }
+            val available = (constraints.maxHeight - footerHeight).coerceAtLeast(0)
+            // The probe only measures: it is never placed and hidden from semantics.
+            val noticesHeight = subcompose("notices_probe") {
+                Column(Modifier.clearAndSetSemantics { }) { notices() }
+            }.sumOf { it.measure(Constraints(maxWidth = width)).height }
+            val fixed = noticesHeight * 2 <= available
+            val fixedNotices = if (fixed && noticesHeight > 0) {
+                subcompose("notices") { Column { notices() } }
+                    .map { it.measure(Constraints(maxWidth = width)) }
+            } else {
+                emptyList()
+            }
+            val noticesInPages = !fixed
+            // The placed copy's height, so the footer stays on screen even if it ever differs
+            // from the probe; never below 0.
+            val pagesHeight = (available - fixedNotices.sumOf { it.height }).coerceAtLeast(0)
+            val pages = subcompose("pages") {
+                EinkPagedLayout(
+                    modifier = Modifier.fillMaxSize(),
+                    state = pagedState,
+                    rowSpacing = EinkSpacing.xs,
                 ) {
-                    row("last_minute") {
-                        BasicText(
-                            text = stringResource(R.string.timer_last_minute),
-                            modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
-                            style = typography.meta.copy(color = content),
-                        )
+                    section("home") {
+                        if (noticesInPages) {
+                            row("notices") { Column(Modifier.fillMaxWidth()) { notices() } }
+                        }
+                        row("title") {
+                            BasicText(
+                                text = stringResource(R.string.nav_title_timer),
+                                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+                                style = typography.meta.copy(color = content),
+                            )
+                        }
+                        if (readoutState != null) {
+                            row("clock") { ClockDigits(readoutState.value, cadence) }
+                        }
+                        if (readoutState != null && cadence == DisplayCadence.PerMinute &&
+                            readoutState.value.lastMinute
+                        ) {
+                            row("last_minute") {
+                                BasicText(
+                                    text = stringResource(R.string.timer_last_minute),
+                                    modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
+                                    style = typography.meta.copy(color = content),
+                                )
+                            }
+                        }
+                        row("meta") {
+                            BasicText(
+                                text = meta,
+                                modifier = Modifier.padding(bottom = EinkSpacing.md),
+                                style = typography.meta.copy(color = content),
+                            )
+                        }
+                        rows(menuItems, key = { it.key }) { item -> MenuRow(item, letters) }
+                        rows(utilityItems, key = { it.key }) { item -> MenuRow(item, letters) }
                     }
                 }
-                row("meta") {
-                    BasicText(
-                        text = meta,
-                        modifier = Modifier.padding(bottom = EinkSpacing.md),
-                        style = typography.meta.copy(color = content),
-                    )
-                }
-                rows(menuItems, key = { it.key }) { item -> MenuRow(item, letters) }
-                // Notices follow the navigation rows so Labels, Stats and Settings stay on the
-                // first page, and come before the Clean screen utility row so the banner reaches
-                // the first page more often on mid-size screens. A zero-height row takes no
-                // spacing, so an empty notices slot leaves no gap.
-                row("notices") { Column(Modifier.fillMaxWidth()) { notices() } }
-                rows(utilityItems, key = { it.key }) { item -> MenuRow(item, letters) }
+            }.map { it.measure(Constraints.fixed(width, pagesHeight)) }
+            layout(width, constraints.maxHeight) {
+                var y = 0
+                fixedNotices.forEach { it.placeRelative(0, y); y += it.height }
+                pages.forEach { it.placeRelative(0, y); y += it.height }
+                footer.forEach { it.placeRelative(0, y); y += it.height }
             }
         }
-        if (state != null && settings != null) HomeFooter(state, labelName)
     }
 
     if (confirmReset && session != null) {
