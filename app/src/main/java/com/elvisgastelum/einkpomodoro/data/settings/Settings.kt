@@ -10,6 +10,7 @@ package com.elvisgastelum.einkpomodoro.data.settings
  * @property longBreakInterval number of work sessions before a long break. Default 4.
  * @property displayCadence how often the timer display refreshes. Default [DisplayCadence.PerMinute].
  * @property theme color scheme selection. Default [ThemeMode.Light].
+ * @property doubleTapAction what a double tap on empty space does. Default [DoubleTapAction.RefreshScreen].
  * @property keepScreenOn whether the screen stays awake while the timer runs. Default false.
  * @property soundEnabled whether a sound plays when a session ends. Default true.
  * @property vibrationEnabled whether the device vibrates when a session ends. Default true.
@@ -25,6 +26,7 @@ data class Settings(
     val longBreakInterval: Int = 4,
     val displayCadence: DisplayCadence = DisplayCadence.PerMinute,
     val theme: ThemeMode = ThemeMode.Light,
+    val doubleTapAction: DoubleTapAction = DoubleTapAction.DEFAULT,
     val keepScreenOn: Boolean = false,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,

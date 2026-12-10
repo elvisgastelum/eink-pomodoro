@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.data.portability
 import com.elvisgastelum.einkpomodoro.data.db.SessionPhase
 import com.elvisgastelum.einkpomodoro.data.db.SessionStatus
 import com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence
+import com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
 import kotlinx.serialization.Serializable
 
@@ -60,4 +61,9 @@ data class PortableSettings(
     val fullScreenAlertEnabled: Boolean,
     val autoStartEnabled: Boolean,
     val lastUsedLabelUuid: String? = null,
+    /**
+     * The stable [DoubleTapAction.key]. Null (exports made before this setting) or an unknown key
+     * imports as [DoubleTapAction.DEFAULT].
+     */
+    val doubleTapAction: String? = null,
 )

@@ -50,6 +50,7 @@ private class PortStore : SettingsStore {
     override suspend fun setLongBreakInterval(value: Int) = Unit
     override suspend fun setDisplayCadence(value: com.elvisgastelum.einkpomodoro.data.settings.DisplayCadence) = Unit
     override suspend fun setTheme(value: com.elvisgastelum.einkpomodoro.data.settings.ThemeMode) = Unit
+    override suspend fun setDoubleTapAction(value: com.elvisgastelum.einkpomodoro.data.settings.DoubleTapAction) = Unit
     override suspend fun setKeepScreenOn(value: Boolean) = Unit
     override suspend fun setSoundEnabled(value: Boolean) = Unit
     override suspend fun setVibrationEnabled(value: Boolean) = Unit
