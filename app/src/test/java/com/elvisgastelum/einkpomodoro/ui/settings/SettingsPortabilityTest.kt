@@ -18,7 +18,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.portability.DataTransfer
@@ -139,24 +138,24 @@ class SettingsPortabilityTest {
 
     private fun str(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
-    private fun row(titleRes: Int) = rule.onNode(hasText(str(titleRes)) and hasClickAction())
+    private fun row(titleRes: Int) = hasText(str(titleRes)) and hasClickAction()
 
     private fun waitForText(text: String) = rule.waitUntil(5_000) {
         rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun exportClick() = row(R.string.portability_export_title).performScrollTo().performClick()
+    private fun exportClick() = rule.pageTo(row(R.string.portability_export_title)).performClick()
 
-    private fun importClick() = row(R.string.portability_import_title).performScrollTo().performClick()
+    private fun importClick() = rule.pageTo(row(R.string.portability_import_title)).performClick()
 
     @Test
     fun rowsAreShownWithHeading() {
         show()
-        rule.onNodeWithText(str(R.string.portability_heading)).performScrollTo()
+        rule.pageTo(hasText(str(R.string.portability_heading)))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        row(R.string.portability_export_title).performScrollTo().assertIsDisplayed()
+        rule.pageTo(row(R.string.portability_export_title)).assertIsDisplayed()
             .assert(hasText(str(R.string.portability_export_supporting)))
-        row(R.string.portability_import_title).performScrollTo().assertIsDisplayed()
+        rule.pageTo(row(R.string.portability_import_title)).assertIsDisplayed()
             .assert(hasText(str(R.string.portability_import_supporting)))
     }
 
@@ -266,8 +265,8 @@ class SettingsPortabilityTest {
         show()
         exportClick()
         waitForText(str(R.string.portability_exporting))
-        row(R.string.portability_export_title).assertIsNotEnabled()
-        row(R.string.portability_import_title).assertIsNotEnabled()
+        rule.onNode(row(R.string.portability_export_title)).assertIsNotEnabled()
+        rule.onNode(row(R.string.portability_import_title)).assertIsNotEnabled()
         assertEquals(1, registry.inputs.size)
         transfer.gate!!.complete(Unit)
         waitForText(str(R.string.portability_export_success, 2, 5))
@@ -278,8 +277,8 @@ class SettingsPortabilityTest {
     @Config(qualifiers = "es")
     fun spanishStringsRender() {
         show()
-        rule.onNodeWithText("Datos").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Exportar datos").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Importar datos").performScrollTo().assertIsDisplayed()
+        rule.pageTo(hasText("Datos")).assertIsDisplayed()
+        rule.pageTo(hasText("Exportar datos")).assertIsDisplayed()
+        rule.pageTo(hasText("Importar datos")).assertIsDisplayed()
     }
 }
