@@ -2,7 +2,10 @@ package com.elvisgastelum.einkpomodoro.enforcement
 
 import java.io.File
 
-/** Source scanner that flags animation, ripple and Material APIs, which are banned on e-ink. */
+/**
+ * Source scanner that flags animation, ripple and Material APIs, plus animated pager and scroll
+ * calls and fling/snap behaviors, which are banned on e-ink.
+ */
 internal object AnimationApiScanner {
 
     /** Paths relative to the app package root (`com/elvisgastelum/einkpomodoro/`) that are skipped. */
@@ -27,6 +30,15 @@ internal object AnimationApiScanner {
         "material import" to Regex(
             """^\s*import\s+(?:androidx\.compose\.material3?|com\.google\.android\.material)(?:\.|\s|$)""",
         ),
+        "animateScrollToPage" to Regex("""\banimateScrollToPage\b"""),
+        "animateScrollToItem" to Regex("""\banimateScrollToItem\b"""),
+        "animateScrollTo" to Regex("""\banimateScrollTo\b"""),
+        "animateScrollBy" to Regex("""\banimateScrollBy\b"""),
+        "Pager" to Regex("""\b(?:HorizontalPager|VerticalPager)\b"""),
+        "PagerDefaults.flingBehavior" to Regex("""\bPagerDefaults\s*\.\s*flingBehavior\b"""),
+        "ScrollableDefaults.flingBehavior" to Regex("""\bScrollableDefaults\s*\.\s*flingBehavior\b"""),
+        "snap fling" to Regex("""\b(?:rememberSnapFlingBehavior|snapFlingBehavior|SnapFlingBehavior)\b"""),
+        "decay animation spec" to Regex("""\b(?:rememberSplineBasedDecay|splineBasedDecay|exponentialDecay)\b"""),
     )
 
     fun scanText(path: String, source: String): List<Violation> {

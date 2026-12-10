@@ -67,6 +67,61 @@ class AnimationApiScannerTest {
     }
 
     @Test
+    fun flagsAnimateScrollToPage() {
+        assertFlagged("animateScrollToPage", "scope.launch { pagerState.animateScrollToPage(2) }")
+        assertFlagged("animateScrollToPage", "val jump = pagerState::animateScrollToPage")
+    }
+
+    @Test
+    fun flagsAnimateScrollToItem() =
+        assertFlagged("animateScrollToItem", "listState.animateScrollToItem(0)")
+
+    @Test
+    fun flagsAnimateScrollTo() {
+        assertFlagged("animateScrollTo", "scrollState.animateScrollTo(0)")
+        assertTrue(
+            "animateScrollTo must not match animateScrollToPage or animateScrollToItem",
+            "animateScrollTo" !in rules("scope.launch { pagerState.animateScrollToPage(2) }") &&
+                "animateScrollTo" !in rules("listState.animateScrollToItem(0)"),
+        )
+    }
+
+    @Test
+    fun flagsAnimateScrollBy() = assertFlagged("animateScrollBy", "scrollableState.animateScrollBy(100f)")
+
+    @Test
+    fun flagsPager() {
+        assertFlagged("Pager", "HorizontalPager(state = pagerState) { }")
+        assertFlagged("Pager", "VerticalPager(state = pagerState) { }")
+    }
+
+    @Test
+    fun flagsPagerDefaultsFlingBehavior() =
+        assertFlagged("PagerDefaults.flingBehavior", "flingBehavior = PagerDefaults.flingBehavior(state)")
+
+    @Test
+    fun flagsScrollableDefaultsFlingBehavior() =
+        assertFlagged("ScrollableDefaults.flingBehavior", "flingBehavior = ScrollableDefaults.flingBehavior()")
+
+    @Test
+    fun flagsSnapFling() = assertFlagged("snap fling", "val fling = rememberSnapFlingBehavior(listState)")
+
+    @Test
+    fun flagsDecayAnimationSpec() {
+        assertFlagged("decay animation spec", "val decay = rememberSplineBasedDecay<Float>()")
+        assertFlagged("decay animation spec", "val decay = exponentialDecay<Float>()")
+    }
+
+    @Test
+    fun allowsInstantPageChanges() {
+        assertClean("pagerState.scrollToPage(1)")
+        assertClean("scrollState.scrollTo(0)")
+        assertClean("detectVerticalDragGestures { _, _ -> }")
+        assertClean("state.goToPage(2)")
+        assertClean("EinkPagedLayout(modifier) { }")
+    }
+
+    @Test
     fun allowsMotionTokensAndNoIndication() {
         assertClean("val motionDurationMillis = 0")
         assertClean("val animationDurationMillis: Int = 0")
