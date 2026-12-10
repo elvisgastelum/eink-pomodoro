@@ -22,4 +22,8 @@
         <item quantity="one">%d minute left</item>
         <item quantity="other">%d minutes left</item>
     </plurals>
+    <string name="timer_label_pick_title">Label for this session</string>
+    <string name="timer_label_none">No label</string>
+    <string name="timer_notifications_denied">Notifications are off, so you won\'t be alerted when a session ends.</string>
+    <string name="timer_notifications_open_settings">Open settings</string>
 </resources>

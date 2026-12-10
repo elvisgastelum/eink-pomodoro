@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.di.AppContainer
@@ -38,7 +39,8 @@ class TimerScreenTest {
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodesWithText("Start").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithText("Start").performScrollTo().performClick()
+        rule.waitForIdle()
         val started = shadowOf(app).nextStartedService
         assertEquals(TimerServiceIntents.ACTION_START, started?.action)
     }
