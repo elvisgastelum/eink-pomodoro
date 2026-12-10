@@ -31,7 +31,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /**
  * Integer stepper: a wrapping [label] above a row of decrease button, current value and increase
- * button. Values are clamped to [range]; a button is disabled once it reaches its bound. The value
+ * button. Values are clamped to [range] (a [value] outside it is pulled in on the next step; [step] must be positive); a button is disabled once it reaches its bound. The value
  * is a polite live region so assistive tech announces changes. Buttons share [einkBorder] focus.
  */
 @Composable
@@ -45,7 +45,8 @@ fun EinkStepper(
     enabled: Boolean = true,
     valueText: (Int) -> String = { it.toString() },
 ) {
-    // Compare against the remaining distance so value +/- step can never overflow Int.
+    require(step > 0) { "step must be positive, was $step" }
+    // Compare as Long so value +/- step can never overflow Int.
     val canDecrease = value.toLong() > range.first.toLong()
     val canIncrease = value.toLong() < range.last.toLong()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(EinkSpacing.sm)) {
@@ -62,7 +63,8 @@ fun EinkStepper(
                 description = stringResource(R.string.designsystem_stepper_decrease, label),
                 enabled = enabled && canDecrease,
                 onClick = {
-                    val next = (value.toLong() - step).coerceAtLeast(range.first.toLong())
+                    val next = (value.toLong() - step)
+                        .coerceIn(range.first.toLong(), range.last.toLong())
                     onValueChange(next.toInt())
                 },
             )
@@ -79,7 +81,8 @@ fun EinkStepper(
                 description = stringResource(R.string.designsystem_stepper_increase, label),
                 enabled = enabled && canIncrease,
                 onClick = {
-                    val next = (value.toLong() + step).coerceAtMost(range.last.toLong())
+                    val next = (value.toLong() + step)
+                        .coerceIn(range.first.toLong(), range.last.toLong())
                     onValueChange(next.toInt())
                 },
             )

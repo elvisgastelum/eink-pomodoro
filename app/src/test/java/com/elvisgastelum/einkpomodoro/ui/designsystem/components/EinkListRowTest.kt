@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -48,6 +49,7 @@ class EinkListRowTest {
         title: String = "Focus length",
         supportingText: String? = null,
         onClick: (() -> Unit)? = {},
+        enabled: Boolean = true,
     ) {
         rule.setContent {
             EinkTheme {
@@ -57,6 +59,7 @@ class EinkListRowTest {
                         modifier = Modifier.testTag(tag),
                         supportingText = supportingText,
                         onClick = onClick,
+                        enabled = enabled,
                     )
                 }
             }
@@ -76,6 +79,16 @@ class EinkListRowTest {
         node.assert(hasClickAction())
         node.performClick()
         assertEquals(1, clicks)
+    }
+
+    @Test
+    fun disabledClickableRowIsNotEnabledAndIgnoresClicks() {
+        var clicks = 0
+        setRow(onClick = { clicks++ }, enabled = false)
+        val node = rule.onNodeWithTag(tag)
+        node.assertIsNotEnabled()
+        node.performClick()
+        assertEquals(0, clicks)
     }
 
     @Test

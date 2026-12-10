@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.DialogWindowProvider
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -124,6 +125,13 @@ class EinkDialogTest {
         assertEquals(expected, bitmap.getPixel(midX, bounds.bottom.toInt() - 1 - inset))
         assertEquals(expected, bitmap.getPixel(bounds.left.toInt() + inset, midY))
         assertEquals(expected, bitmap.getPixel(bounds.right.toInt() - 1 - inset, midY))
+        // A thin border: three dp in is already the surface background, so a 4 dp border fails.
+        val inner = (3 * rule.density.density).toInt()
+        val background = EinkColors.Light.background.toArgb()
+        assertEquals(background, bitmap.getPixel(midX, bounds.top.toInt() + inner))
+        assertEquals(background, bitmap.getPixel(midX, bounds.bottom.toInt() - 1 - inner))
+        assertEquals(background, bitmap.getPixel(bounds.left.toInt() + inner, midY))
+        assertEquals(background, bitmap.getPixel(bounds.right.toInt() - 1 - inner, midY))
     }
 
     @Test

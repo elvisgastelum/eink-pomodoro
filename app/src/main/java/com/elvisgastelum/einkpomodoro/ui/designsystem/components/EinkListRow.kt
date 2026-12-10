@@ -22,7 +22,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /**
  * Full-width row with a title, optional supporting text and an optional [trailing] slot. Clickable
- * when [onClick] is set; otherwise it is a static row whose texts are read together. Text wraps and
+ * when [onClick] is set (and [enabled]); otherwise it is a static row whose texts are read together. Text wraps and
  * is never clipped. Focus is drawn by [einkBorder].
  */
 @Composable
@@ -31,6 +31,7 @@ fun EinkListRow(
     modifier: Modifier = Modifier,
     supportingText: String? = null,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -43,6 +44,7 @@ fun EinkListRow(
         base.clickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
+            enabled = enabled,
             role = Role.Button,
             onClick = onClick,
         )

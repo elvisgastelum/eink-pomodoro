@@ -27,12 +27,13 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 /**
  * Bordered modal dialog with a title, optional [content] and dismiss / confirm buttons.
  *
- * The dialog window must appear and disappear without motion. Compose's dialog window uses a
+ * The dialog window should appear and disappear without motion. Compose's dialog window uses a
  * theme that inherits the activity's `windowAnimationStyle`, so the platform would otherwise play
- * its enter/exit animation. The window animations are therefore cleared with
- * `setWindowAnimations(0)` from a [SideEffect] in the dialog content, which runs when the content
- * is first composed, before the dialog's first draw, so the first enter frame is already set
- * without animation. The dim behind the dialog is left at its default because it is not motion.
+ * its enter/exit animation. The window animations are cleared with `setWindowAnimations(0)` from
+ * a [SideEffect] in the dialog content, which runs when the content first composes. That removes
+ * the exit animation and, on platforms where the content composes before the window's first
+ * frame, the enter animation too; the app theme (MVP-39) disabling window animations covers the
+ * remaining case. The dim behind the dialog is left at its default because it is not motion.
  *
  * Text wraps and is never truncated; the buttons flow onto a second line when they do not fit.
  */

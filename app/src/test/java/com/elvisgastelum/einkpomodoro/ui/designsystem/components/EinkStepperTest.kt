@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -139,6 +140,35 @@ class EinkStepperTest {
     }
 
     @Test
+    fun valueBelowRangeIsPulledInsideRangeByIncrease() {
+        setStepper(initial = -10, range = 0..10, step = 1)
+        increaseNode().assertIsEnabled()
+        increaseNode().performClick()
+        valueNode().assertTextEquals("0")
+    }
+
+    @Test
+    fun valueAboveRangeIsPulledInsideRangeByDecrease() {
+        setStepper(initial = 50, range = 0..10, step = 1)
+        decreaseNode().assertIsEnabled()
+        decreaseNode().performClick()
+        valueNode().assertTextEquals("10")
+    }
+
+    @Test
+    fun stepZeroThrows() {
+        var thrown: Throwable? = null
+        try {
+            setStepper(step = 0)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+        var cause: Throwable? = thrown
+        while (cause != null && cause !is IllegalArgumentException) cause = cause.cause
+        assertTrue("step 0 must throw IllegalArgumentException, got $thrown", cause != null)
+    }
+
+    @Test
     fun buttonsAreFocusableAndMeetTouchTarget() {
         setStepper()
         for (node in listOf(decreaseNode(), increaseNode())) {
@@ -174,6 +204,7 @@ class EinkStepperTest {
                             value = 5,
                             onValueChange = {},
                             label = label,
+                            modifier = Modifier.testTag(root),
                         )
                     }
                 }
@@ -188,6 +219,20 @@ class EinkStepperTest {
         assertFalse("text must not overflow", layout.hasVisualOverflow)
         assertTrue("node must contain the text", node.fetchSemanticsNode().size.height >= layout.size.height)
         assertEquals(label, layout.layoutInput.text.text)
+
+        val valueResults = mutableListOf<TextLayoutResult>()
+        valueNode().fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            ?.action?.invoke(valueResults)
+        // Centered text reports didOverflowWidth when narrower than its slot, so compare sizes.
+        val valueLayout = valueResults.single()
+        val valueSize = valueNode().fetchSemanticsNode().size
+        assertTrue("value text must fit its width", valueLayout.size.width <= valueSize.width)
+        assertTrue("value text must fit its height", valueLayout.size.height <= valueSize.height)
+        assertFalse("value text must not exceed max lines", valueLayout.multiParagraph.didExceedMaxLines)
+        rule.onNode(hasContentDescription("Decrease $label"))
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasContentDescription("Increase $label"))
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
