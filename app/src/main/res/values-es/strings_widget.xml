@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_status_running">%1$s hasta %2$s</string>
+    <string name="widget_status_paused">En pausa, quedan %1$d min</string>
+    <string name="widget_status_idle">Siguiente: %1$s</string>
+    <string name="widget_action_start">Iniciar</string>
+    <string name="widget_action_pause">Pausar</string>
+    <string name="widget_action_resume">Reanudar</string>
+    <string name="widget_action_skip">Saltar</string>
+</resources>
