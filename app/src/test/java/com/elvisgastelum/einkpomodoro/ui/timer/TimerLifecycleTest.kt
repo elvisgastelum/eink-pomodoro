@@ -15,7 +15,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.domain.clock.Deadline
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
@@ -28,6 +27,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -91,10 +92,9 @@ class TimerLifecycleTest {
             LaunchedEffect(controller) {
                 snapshotFlow { controller.phase }.collect { if (it == RefreshPhase.Black) blackCount++ }
             }
-            val timer by flow.collectAsStateWithLifecycle(initialValue = null)
             EinkTheme {
                 Box(Modifier.width(360.dp).height(480.dp)) {
-                    TimerContent(timer, settings, clock, { }, { }, refreshController = controller)
+                    TimerScreen(flow.filterNotNull(), flowOf(settings), clock, { }, { }, refreshController = controller)
                 }
             }
         }

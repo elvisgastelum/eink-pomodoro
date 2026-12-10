@@ -252,18 +252,18 @@ class TimerContentTest {
     fun startPauseResumeSkipSendOneCommandEach() {
         state = TimerState()
         show()
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithText("Start").performScrollTo().performClick()
         assertEquals(listOf(TimerCommand.Start), commands)
 
         state = running(60_000L * 10)
         rule.waitForIdle()
-        rule.onNodeWithText("Pause").performClick()
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNodeWithText("Pause").performScrollTo().performClick()
+        rule.onNodeWithText("Skip").performScrollTo().performClick()
         assertEquals(listOf(TimerCommand.Start, TimerCommand.Pause, TimerCommand.Skip), commands)
 
         state = paused(60_000L * 10)
         rule.waitForIdle()
-        rule.onNodeWithText("Resume").performClick()
+        rule.onNodeWithText("Resume").performScrollTo().performClick()
         assertEquals(
             listOf(TimerCommand.Start, TimerCommand.Pause, TimerCommand.Skip, TimerCommand.Resume),
             commands,
