@@ -58,6 +58,31 @@ class EinkPagedStateTest {
     }
 
     @Test
+    fun paginateAllZeroHeightSectionAddsNoPage() {
+        val result = paginate(
+            intArrayOf(10, 0, 0, 10),
+            booleanArrayOf(true, true, false, true),
+            300,
+            0,
+        )
+        assertArrayEquals(intArrayOf(0, 3), result)
+        val onlyZero = paginate(intArrayOf(10, 0), booleanArrayOf(true, true), 300, 0)
+        assertArrayEquals(intArrayOf(0), onlyZero)
+    }
+
+    @Test
+    fun paginateZeroHeightFirstRowStillLetsTheSectionStartANewPage() {
+        val result = paginate(intArrayOf(10, 0, 10), booleanArrayOf(true, true, false), 300, 0)
+        assertArrayEquals(intArrayOf(0, 2), result)
+    }
+
+    @Test
+    fun paginateZeroHeightRowsAddNoSpacing() {
+        val result = paginate(intArrayOf(100, 0, 100), booleanArrayOf(true, false, false), 250, 50)
+        assertArrayEquals(intArrayOf(0), result)
+    }
+
+    @Test
     fun pageContainingFindsTheLastPageStartingAtOrBeforeTheRow() {
         val starts = intArrayOf(0, 3, 6)
         assertEquals(0, pageContaining(starts, -1))
@@ -97,7 +122,7 @@ class EinkPagedStateTest {
     @Test
     fun firstLayoutClampsAnOutOfRangeInitialPage() {
         val state = EinkPagedState(initialPage = 5)
-        assertEquals(2, state.applyPagination(intArrayOf(0, 2, 4)))
+        assertEquals(2, state.applyPagination(intArrayOf(0, 2, 4), List(5) { it }))
         assertEquals(2, state.currentPage)
         assertEquals(3, state.pageCount)
     }
@@ -105,18 +130,18 @@ class EinkPagedStateTest {
     @Test
     fun sameStartsKeepThePage() {
         val state = EinkPagedState()
-        state.applyPagination(intArrayOf(0, 2, 4))
+        state.applyPagination(intArrayOf(0, 2, 4), List(5) { it })
         state.goToPage(1)
-        assertEquals(1, state.applyPagination(intArrayOf(0, 2, 4)))
+        assertEquals(1, state.applyPagination(intArrayOf(0, 2, 4), List(5) { it }))
         assertEquals(1, state.currentPage)
     }
 
     @Test
     fun shrinkingRemapsToThePageHoldingTheAnchorRow() {
         val state = EinkPagedState()
-        state.applyPagination(intArrayOf(0, 4, 8))
+        state.applyPagination(intArrayOf(0, 4, 8), List(9) { it })
         state.goToPage(1)
-        assertEquals(2, state.applyPagination(intArrayOf(0, 2, 4, 6, 8, 10)))
+        assertEquals(2, state.applyPagination(intArrayOf(0, 2, 4, 6, 8, 10), List(11) { it }))
         assertEquals(2, state.currentPage)
         assertEquals(6, state.pageCount)
     }
@@ -124,9 +149,9 @@ class EinkPagedStateTest {
     @Test
     fun growingRemapsToThePageHoldingTheAnchorRow() {
         val state = EinkPagedState()
-        state.applyPagination(intArrayOf(0, 2, 4, 6))
+        state.applyPagination(intArrayOf(0, 2, 4, 6), List(7) { it })
         state.goToPage(3)
-        assertEquals(1, state.applyPagination(intArrayOf(0, 4, 8)))
+        assertEquals(1, state.applyPagination(intArrayOf(0, 4, 8), List(9) { it }))
         assertEquals(1, state.currentPage)
         assertEquals(3, state.pageCount)
     }
@@ -134,7 +159,7 @@ class EinkPagedStateTest {
     @Test
     fun nextAndPreviousMoveByOneAndStopAtTheBounds() {
         val state = EinkPagedState()
-        state.applyPagination(intArrayOf(0, 2, 4))
+        state.applyPagination(intArrayOf(0, 2, 4), List(5) { it })
         assertFalse(state.previousPage())
         assertEquals(0, state.currentPage)
         assertTrue(state.nextPage())
@@ -149,11 +174,67 @@ class EinkPagedStateTest {
     @Test
     fun goToPageClampsBothWays() {
         val state = EinkPagedState()
-        state.applyPagination(intArrayOf(0, 2, 4))
+        state.applyPagination(intArrayOf(0, 2, 4), List(5) { it })
         state.goToPage(99)
         assertEquals(2, state.currentPage)
         state.goToPage(-3)
         assertEquals(0, state.currentPage)
+    }
+
+    @Test
+    fun insertingARowBeforeTheAnchorKeepsTheAnchorRowsPage() {
+        val state = EinkPagedState()
+        state.applyPagination(intArrayOf(0, 3), listOf(0, 1, 2, 3, 4, 5))
+        state.goToPage(1)
+        val page = state.applyPagination(intArrayOf(0, 4), listOf(0, 1, 2, 99, 3, 4, 5))
+        assertEquals(1, page)
+        assertEquals(1, state.currentPage)
+    }
+
+    @Test
+    fun removingTheAnchorRowFallsBackToItsIndex() {
+        val state = EinkPagedState()
+        state.applyPagination(intArrayOf(0, 3, 6), List(9) { it })
+        state.goToPage(2)
+        val page = state.applyPagination(intArrayOf(0, 3, 5), (0..8).filter { it != 6 })
+        assertEquals(2, page)
+    }
+
+    private fun roundTrip(state: EinkPagedState): EinkPagedState {
+        val saved = with(EinkPagedState.Saver) { SaverScope { true }.save(state) }
+        return EinkPagedState.Saver.restore(saved!!)!!
+    }
+
+    @Test
+    fun restoredStateShowsThePageHoldingTheSavedRowAfterAHeightChange() {
+        val state = EinkPagedState()
+        state.applyPagination(intArrayOf(0, 3, 6), List(9) { it })
+        state.goToPage(2)
+        val restored = roundTrip(state)
+        assertEquals(3, restored.applyPagination(intArrayOf(0, 2, 4, 6, 8), List(9) { it }))
+        assertEquals(3, restored.currentPage)
+    }
+
+    @Test
+    fun restoredStateWaitsForRowsThatHaveNotLoadedYet() {
+        val state = EinkPagedState()
+        state.applyPagination(intArrayOf(0, 3, 6), List(9) { it })
+        state.goToPage(2)
+        val restored = roundTrip(state)
+        assertEquals(0, restored.applyPagination(intArrayOf(0), emptyList()))
+        assertEquals(2, restored.applyPagination(intArrayOf(0, 3, 6), List(9) { it }))
+        assertEquals(2, restored.currentPage)
+    }
+
+    @Test
+    fun aUserPageChangeCancelsThePendingRestoredAnchor() {
+        val state = EinkPagedState()
+        state.applyPagination(intArrayOf(0, 3, 6), List(9) { it })
+        state.goToPage(2)
+        val restored = roundTrip(state)
+        restored.applyPagination(intArrayOf(0, 3), List(5) { it })
+        restored.goToPage(1)
+        assertEquals(1, restored.applyPagination(intArrayOf(0, 3, 6), List(9) { it }))
     }
 
     @Test

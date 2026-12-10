@@ -1,11 +1,13 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -14,6 +16,7 @@ import androidx.compose.ui.semantics.pageUp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 
@@ -58,7 +61,11 @@ interface EinkPageSectionScope {
  * - A dot rail shows on the end side only when there are 2+ pages. Its 48 dp gutter is always
  *   reserved, so page breaks don't move when the rail appears.
  * - When the available height changes (for example the keyboard opens), the page that holds the
- *   previous page's first row is shown.
+ *   previous page's first row is shown, found again by its key so rows added before it do not
+ *   move the user. While a row holds focus (a text field, say) the page holding it stays on screen
+ *   instead.
+ * - The layout shrinks for the on-screen keyboard only if the caller applies `Modifier.imePadding()`
+ *   above it (the app is edge-to-edge, so the window does not resize by itself).
  *
  * Constraints: the layout needs a bounded width and height. Give it `Modifier.weight(1f)` under
  * fixed content or `Modifier.fillMaxSize()`, and never place it inside `verticalScroll`; otherwise
@@ -70,7 +77,7 @@ interface EinkPageSectionScope {
  *     EinkBanner(...) // fixed content above the pages
  *     EinkPagedLayout(Modifier.weight(1f)) {
  *         section("today") {
- *             row { EinkHeading("Today") }
+ *             row { BasicText("Today") }
  *             rows(items, key = { it.id }) { item -> ItemRow(item) }
  *         }
  *         section("week") { row { WeekSummary() } }
@@ -146,12 +153,23 @@ fun EinkPagedLayout(
         val rowConstraints = Constraints(maxWidth = contentWidth)
 
         val measured = rows.map { row ->
-            subcompose(row.slot, row.content).map { it.measure(rowConstraints) }
+            subcompose(row.slot) {
+                Column(
+                    Modifier.onFocusChanged {
+                        if (it.hasFocus) {
+                            state.focusedRowKey = row.slot
+                        } else if (state.focusedRowKey == row.slot) {
+                            state.focusedRowKey = null
+                        }
+                    },
+                    horizontalAlignment = horizontalAlignment,
+                ) { row.content() }
+            }.map { it.measure(rowConstraints) }
         }
         val heights = IntArray(rows.size) { i -> measured[i].sumOf { it.height } }
         val starts = BooleanArray(rows.size) { i -> rows[i].sectionStart }
         val pageStarts = paginate(heights, starts, height, rowSpacing.roundToPx())
-        val page = state.applyPagination(pageStarts)
+        val page = state.applyPagination(pageStarts, rows.map { it.slot })
 
         val rail: Placeable? = if (pageStarts.size > 1) {
             subcompose(RailSlot) {
@@ -171,12 +189,16 @@ fun EinkPagedLayout(
             val end = if (page + 1 < pageStarts.size) pageStarts[page + 1] else rows.size
             val spacing = rowSpacing.roundToPx()
             var y = 0
+            var pageEmpty = true
             for (i in first until end) {
-                if (i > first) y += spacing
+                if (heights[i] <= 0) continue
+                if (!pageEmpty) y += spacing
+                pageEmpty = false
+                // placeRelative mirrors for RTL, so align in LTR terms to avoid mirroring twice.
                 val x = horizontalAlignment.align(
                     measured[i].maxOfOrNull { it.width } ?: 0,
                     contentWidth,
-                    layoutDirection,
+                    LayoutDirection.Ltr,
                 )
                 for (placeable in measured[i]) {
                     placeable.placeRelative(x, y)

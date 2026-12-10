@@ -18,7 +18,7 @@ class EinkPageKeyRouterTest {
     private fun down(code: Int, repeat: Int = 0) =
         KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, code, repeat)
 
-    private fun threePageState() = EinkPagedState().also { it.applyPagination(intArrayOf(0, 2, 4)) }
+    private fun threePageState() = EinkPagedState().also { it.applyPagination(intArrayOf(0, 2, 4), List(5) { it }) }
 
     @Test
     fun withNoRegisteredStateKeysPassThrough() {
@@ -29,7 +29,7 @@ class EinkPageKeyRouterTest {
 
     @Test
     fun singlePageStatePassesKeysThrough() {
-        val state = EinkPagedState().also { it.applyPagination(intArrayOf(0)) }
+        val state = EinkPagedState().also { it.applyPagination(intArrayOf(0), List(1) { it }) }
         router.register(state)
         val code = KeyEvent.KEYCODE_VOLUME_DOWN
         assertFalse(router.onKeyDown(code, down(code)))
@@ -97,6 +97,18 @@ class EinkPageKeyRouterTest {
 
         router.unregister(first)
         assertFalse(router.onKeyDown(code, down(code)))
+    }
+
+    @Test
+    fun aFreshPressForgetsAMissedKeyUp() {
+        val state = threePageState()
+        router.register(state)
+        val code = KeyEvent.KEYCODE_VOLUME_DOWN
+        assertTrue(router.onKeyDown(code, down(code)))
+        // The key up never arrived and the screen changed to one without paging.
+        router.unregister(state)
+        assertFalse(router.onKeyDown(code, down(code)))
+        assertFalse(router.onKeyDown(code, down(code, repeat = 1)))
     }
 
     @Test

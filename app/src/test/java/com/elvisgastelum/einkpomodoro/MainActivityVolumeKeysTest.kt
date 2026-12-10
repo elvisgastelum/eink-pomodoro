@@ -36,7 +36,7 @@ class MainActivityVolumeKeysTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val state = EinkPagedState()
-                state.applyPagination(intArrayOf(0, 2, 4))
+                state.applyPagination(intArrayOf(0, 2, 4), List(5) { it })
                 activity.pageKeyRouter.register(state)
 
                 assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, down(KeyEvent.KEYCODE_VOLUME_DOWN)))
@@ -55,7 +55,7 @@ class MainActivityVolumeKeysTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val state = EinkPagedState()
-                state.applyPagination(intArrayOf(0))
+                state.applyPagination(intArrayOf(0), List(1) { it })
                 activity.pageKeyRouter.register(state)
 
                 assertFalse(activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, down(KeyEvent.KEYCODE_VOLUME_DOWN)))
@@ -69,7 +69,7 @@ class MainActivityVolumeKeysTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val state = EinkPagedState()
-                state.applyPagination(intArrayOf(0, 2, 4))
+                state.applyPagination(intArrayOf(0, 2, 4), List(5) { it })
                 activity.pageKeyRouter.register(state)
 
                 assertFalse(activity.onKeyDown(KeyEvent.KEYCODE_A, down(KeyEvent.KEYCODE_A)))

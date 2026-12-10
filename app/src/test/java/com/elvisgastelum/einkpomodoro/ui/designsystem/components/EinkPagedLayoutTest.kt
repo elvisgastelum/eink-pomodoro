@@ -1,6 +1,8 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
 import android.view.KeyEvent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +42,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import org.junit.Assert.assertEquals
@@ -275,9 +280,6 @@ class EinkPagedLayoutTest {
             }
         }
         rule.waitForIdle()
-        fun down(code: Int) = rule.runOnUiThread {
-            router.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
-        }
         var result = false
         rule.runOnUiThread {
             result = router.onKeyDown(
@@ -346,6 +348,97 @@ class EinkPagedLayoutTest {
         rule.waitForIdle()
         assertTrue(state.pageCount > pagesBefore)
         assertTrue(shown("r$firstRow"))
+    }
+
+    @Test
+    fun aFocusedRowStaysOnScreenWhenTheHeightShrinks() {
+        val state = EinkPagedState()
+        var height by mutableStateOf(480.dp)
+        rule.setContent {
+            EinkTheme {
+                KeyboardInputMode {
+                    EinkPagedLayout(Modifier.size(320.dp, height).testTag(layoutTag), state) {
+                        section("a") {
+                            rows((0 until 12).toList(), key = { it }) { i ->
+                                val focusable = if (i == 10) Modifier.focusable() else Modifier
+                                Box(
+                                    Modifier.fillMaxWidth().height(100.dp).testTag("r$i").then(focusable),
+                                ) { BasicText("r$i", style = EinkTheme.typography.body) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        goTo(state, 2)
+        rule.onNodeWithTag("r10").focus(rule)
+        height = 240.dp
+        rule.waitForIdle()
+        assertTrue(state.pageCount > 3)
+        assertFalse(shown("r8") && shown("r10"))
+        assertTrue(shown("r10"))
+    }
+
+    @Test
+    fun rowsAreRightAlignedAndTheRailSitsOnTheLeftInRtl() {
+        val state = EinkPagedState()
+        rule.setContent {
+            EinkTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    EinkPagedLayout(Modifier.size(320.dp, 480.dp).testTag(layoutTag), state) {
+                        section("a") {
+                            rows((0 until 12).toList(), key = { it }) { i ->
+                                Box(Modifier.size(50.dp, 100.dp).testTag("r$i"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(3, state.pageCount)
+        val layout = boundsOf(layoutTag)
+        assertEquals(layout.right, boundsOf("r0").right, 0.5f)
+        assertEquals(layout.left, boundsOf(EINK_PAGE_RAIL_TAG).left, 0.5f)
+    }
+
+    @Test
+    fun tappingAClickableRowFiresItsClickAndKeepsThePage() {
+        val state = EinkPagedState()
+        var clicks by mutableStateOf(0)
+        rule.setContent {
+            EinkTheme {
+                EinkPagedLayout(Modifier.size(320.dp, 480.dp).testTag(layoutTag), state) {
+                    section("a") {
+                        rows((0 until 12).toList(), key = { it }) { i ->
+                            Box(
+                                Modifier.fillMaxWidth().height(100.dp).testTag("r$i")
+                                    .clickable { clicks++ },
+                            ) { BasicText("r$i", style = EinkTheme.typography.body) }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("r1").performClick()
+        rule.waitForIdle()
+        assertEquals(1, clicks)
+        assertEquals(0, state.currentPage)
+    }
+
+    @Test
+    fun draggingFromADotTurnsOnePageInTheDragDirection() {
+        val state = EinkPagedState()
+        setThreePages(state)
+        rule.onNodeWithContentDescription("Go to page 3").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -200.dp.toPx()))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(1, state.currentPage)
     }
 
     @Test

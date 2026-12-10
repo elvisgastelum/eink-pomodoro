@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
@@ -12,8 +13,8 @@ import androidx.compose.runtime.setValue
  * State of an [EinkPagedLayout]: the page on screen and how many pages the last layout produced.
  * Page changes are always instant, so the state holds plain integers and nothing animates.
  *
- * The layout reports its pagination through [applyPagination] during measurement. Only
- * [currentPage] survives configuration changes and process death, see [Saver].
+ * The layout reports its pagination through [applyPagination] during measurement. The current page
+ * survives configuration changes and process death as the row it starts with, see [Saver].
  */
 @Stable
 class EinkPagedState(initialPage: Int = 0) {
@@ -27,15 +28,30 @@ class EinkPagedState(initialPage: Int = 0) {
         private set
 
     private var previousStarts: IntArray? = null
+    private var previousKeys: List<Any>? = null
+
+    /**
+     * Row index restored from [Saver] that has not been resolved to a page yet, or -1. It waits
+     * until enough rows exist, because screens often load their rows after the first layout.
+     */
+    private var restoredAnchorRow = -1
+
+    /**
+     * Row key of the row holding focus, kept by [EinkPagedLayout]. A plain field, not snapshot
+     * state: it is only read while re-paginating.
+     */
+    internal var focusedRowKey: Any? = null
 
     /** Jumps instantly to [page], clamped to 0 until [pageCount]. */
     fun goToPage(page: Int) {
+        restoredAnchorRow = -1
         val target = page.coerceIn(0, pageCount - 1)
         if (target != currentPage) currentPage = target
     }
 
     /** Moves to the next page; returns false (and does nothing) on the last page. */
     fun nextPage(): Boolean {
+        restoredAnchorRow = -1
         if (currentPage >= pageCount - 1) return false
         currentPage += 1
         return true
@@ -43,39 +59,80 @@ class EinkPagedState(initialPage: Int = 0) {
 
     /** Moves to the previous page; returns false (and does nothing) on the first page. */
     fun previousPage(): Boolean {
+        restoredAnchorRow = -1
         if (currentPage <= 0) return false
         currentPage -= 1
         return true
     }
 
     /**
-     * Called by [EinkPagedLayout] from its measure pass with the first row index of every page.
-     * Returns the page to show and stores [pageCount] and [currentPage], writing each only when
-     * its value changes.
+     * Called by [EinkPagedLayout] from its measure pass with the first row index of every page and
+     * the key of every row in order. Returns the page to show and stores [pageCount] and
+     * [currentPage], writing each only when its value changes.
      *
-     * On the first layout and when the starts are unchanged, the current page is clamped into
-     * range. When the starts differ (the keyboard opened, rows were added or removed, the font
-     * changed), the first row of the previous page stays on screen.
+     * On the first layout and when neither the starts nor the keys changed, the current page is
+     * clamped into range. Otherwise (the keyboard opened, rows were added or removed, the font
+     * changed) the anchor row stays on screen, found again by its key so rows inserted before it
+     * do not move the user. The anchor is the focused row when it was on the current page, else
+     * the first row of the current page; when its key is gone its previous index is used.
+     *
+     * A row restored by [Saver] is resolved once [rowKeys] has more rows than its index; until
+     * then page 0 shows and the restore stays pending. A user page change cancels it.
      */
-    internal fun applyPagination(pageStarts: IntArray): Int {
+    internal fun applyPagination(pageStarts: IntArray, rowKeys: List<Any>): Int {
         val previous = previousStarts
-        val page = if (previous == null || previous.contentEquals(pageStarts)) {
+        val keys = previousKeys
+        val page = if (restoredAnchorRow >= 0) {
+            if (rowKeys.size > restoredAnchorRow) {
+                val resolved = pageContaining(pageStarts, restoredAnchorRow)
+                restoredAnchorRow = -1
+                resolved
+            } else {
+                0
+            }
+        } else if (previous == null || keys == null ||
+            (previous.contentEquals(pageStarts) && keys == rowKeys)
+        ) {
             currentPage.coerceIn(0, pageStarts.lastIndex)
         } else {
-            val anchor = previous[currentPage.coerceIn(0, previous.lastIndex)]
-            pageContaining(pageStarts, anchor)
+            val shown = currentPage.coerceIn(0, previous.lastIndex)
+            val first = previous[shown]
+            val end = if (shown + 1 < previous.size) previous[shown + 1] else keys.size
+            val focused = focusedRowKey?.let { keys.indexOf(it) } ?: -1
+            val oldIndex = if (focused in first until end) focused else first
+            val anchorKey = keys.getOrNull(oldIndex)
+            val newIndex = anchorKey?.let { rowKeys.indexOf(it) }?.takeIf { it >= 0 } ?: oldIndex
+            pageContaining(pageStarts, newIndex)
         }
         previousStarts = pageStarts
+        previousKeys = rowKeys
         if (pageCount != pageStarts.size) pageCount = pageStarts.size
         if (currentPage != page) currentPage = page
         return page
     }
 
+    /** First row of the current page in the last layout, the pending restored row, or -1. */
+    private fun anchorRowToSave(): Int {
+        if (restoredAnchorRow >= 0) return restoredAnchorRow
+        val starts = previousStarts ?: return -1
+        return starts[currentPage.coerceIn(0, starts.lastIndex)]
+    }
+
     companion object {
-        /** Saves only [currentPage]. */
-        val Saver: Saver<EinkPagedState, Int> = Saver(
-            save = { it.currentPage },
-            restore = { EinkPagedState(it) },
+        /**
+         * Saves the current page and the row it starts with. The row is saved so that a restore
+         * after a rotation or font change, when the pages differ, still shows the same content.
+         */
+        val Saver: Saver<EinkPagedState, Any> = listSaver(
+            save = { listOf(it.currentPage, it.anchorRowToSave()) },
+            restore = { saved ->
+                val anchorRow = saved[1]
+                if (anchorRow >= 0) {
+                    EinkPagedState(saved[0]).also { it.restoredAnchorRow = anchorRow }
+                } else {
+                    EinkPagedState(saved[0])
+                }
+            },
         )
     }
 }
@@ -89,10 +146,13 @@ fun rememberEinkPagedState(initialPage: Int = 0): EinkPagedState =
  * Greedy pagination. Returns the first row index of each page; there is always at least one page,
  * so the result is `[0]` when there are no rows.
  *
- * A row flagged in [sectionStarts] begins a new page unless the current page is still empty.
- * Otherwise a row moves to a new page when it does not fit in what is left of [pageHeight] and the
- * page already holds a row. A row taller than [pageHeight] gets a page of its own. [spacing] is
- * counted only between two rows on the same page.
+ * A page is empty until it holds a row with a height above 0. A row flagged in [sectionStarts]
+ * sets a pending break that applies before the first row of that section with a height above 0,
+ * and only when the current page is not empty. Otherwise a row moves to a new page when it does
+ * not fit in what is left of [pageHeight] and the page is not empty. A row taller than
+ * [pageHeight] gets a page of its own. [spacing] is counted only between two rows with a height
+ * above 0 on the same page. Rows with no height never break a page and take no spacing, so a
+ * section that draws nothing adds no blank page.
  */
 internal fun paginate(
     rowHeights: IntArray,
@@ -101,20 +161,21 @@ internal fun paginate(
     spacing: Int,
 ): IntArray {
     val starts = mutableListOf(0)
-    var rowsOnPage = 0
+    var pageEmpty = true
+    var pendingBreak = false
     var used = 0
     for (row in rowHeights.indices) {
+        if (sectionStarts[row]) pendingBreak = true
         val height = rowHeights[row]
-        val newPage = rowsOnPage > 0 &&
-            (sectionStarts[row] || used + spacing + height > pageHeight)
-        if (newPage) {
+        if (height <= 0) continue
+        if (!pageEmpty && (pendingBreak || used + spacing + height > pageHeight)) {
             starts += row
-            rowsOnPage = 1
             used = height
         } else {
-            used += if (rowsOnPage > 0) spacing + height else height
-            rowsOnPage += 1
+            used += if (pageEmpty) height else spacing + height
         }
+        pageEmpty = false
+        pendingBreak = false
     }
     return starts.toIntArray()
 }

@@ -43,6 +43,8 @@ class EinkPageKeyRouter {
             return false
         }
         if (event.repeatCount > 0) return keyCode in consumedKeys
+        // A fresh press forgets a key up that never arrived, so stale state cannot swallow repeats.
+        consumedKeys -= keyCode
         val state = states.lastOrNull()
         if (state == null || state.pageCount < 2) return false
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) state.nextPage() else state.previousPage()
