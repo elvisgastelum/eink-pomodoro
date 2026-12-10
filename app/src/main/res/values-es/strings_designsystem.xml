@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="designsystem_toggle_on">Activado</string>
+    <string name="designsystem_toggle_off">Desactivado</string>
+    <string name="designsystem_stepper_decrease">Disminuir %1$s</string>
+    <string name="designsystem_stepper_increase">Aumentar %1$s</string>
+    <string name="designsystem_dialog_dismiss">Cancelar</string>
+</resources>
