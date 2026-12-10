@@ -12,18 +12,21 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.elvisgastelum.einkpomodoro.data.stats.DayStats
 import com.elvisgastelum.einkpomodoro.data.stats.StatsLabel
 import com.elvisgastelum.einkpomodoro.data.stats.StatsSnapshot
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,7 +98,7 @@ class StatsContentTest {
     fun clickingLabelSelectsIt() {
         var picked: Long? = null
         show(onSelect = { picked = it })
-        rule.onNodeWithText("Work").performClick()
+        rule.pageTo("Work").performClick()
         assertEquals(1L, picked)
     }
 
@@ -103,9 +106,9 @@ class StatsContentTest {
     fun tableShowsTodayDatesAndNumbers() {
         show()
         val yesterday = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(today.minusDays(1))
-        rule.onAllNodesWithText("Today").assertCountEquals(2)
+        rule.onAllNodesWithText("Today", ignoreCase = true).assertCountEquals(2)
         rule.onNodeWithText(yesterday).assertExists()
-        rule.onNodeWithText("Last 7 days").assertExists()
+        rule.onNodeWithText("LAST 7 DAYS").assertExists()
         rule.onNodeWithText("Day").assertExists()
         rule.onNodeWithText("Focus min").assertExists()
         rule.onNodeWithText("50").assertExists()
@@ -125,21 +128,34 @@ class StatsContentTest {
         show(snap = null)
         rule.onNodeWithTag(SCREEN_TITLE_TAG).assertExists()
         rule.onNodeWithText("Back to timer").assertExists()
-        rule.onNodeWithText("Last 7 days").assertDoesNotExist()
+        rule.onNodeWithText("Last 7 days", ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "es")
     fun spanishStrings() {
         show()
-        rule.onAllNodesWithText("Hoy").assertCountEquals(2)
+        rule.onAllNodesWithText("Hoy", ignoreCase = true).assertCountEquals(2)
         rule.onNodeWithText("Todas").assertExists()
     }
 
     @Test
-    fun scrollsToLastRowAtDoubleFontScale() {
+    fun pagesToLastRowAtDoubleFontScale() {
         show(density = Density(density = 1f, fontScale = 2f))
-        rule.onNodeWithText("Back to timer").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("177").performScrollTo().assertIsDisplayed()
+        rule.pageTo("Back to timer").assertIsDisplayed()
+        rule.pageTo("177").assertIsDisplayed()
+    }
+
+    @Test
+    fun railDotTapPagesWhenThereAreTwoOrMorePages() {
+        show()
+        rule.onNodeWithTag(EINK_PAGE_RAIL_TAG).assertExists()
+        assertTrue(rule.isPlaced("Pomodoros: 3"))
+        assertFalse(rule.isPlaced("All"))
+        rule.onNodeWithContentDescription("Go to page 2").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.isPlaced("All"))
+        assertFalse(rule.isPlaced("Pomodoros: 3"))
+        rule.onNodeWithContentDescription("Go to page 2").assertIsSelected()
     }
 }

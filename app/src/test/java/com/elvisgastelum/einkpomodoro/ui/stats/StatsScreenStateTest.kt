@@ -98,13 +98,13 @@ class StatsScreenStateTest {
         waitForText("Pomodoros: 2")
         rule.onNodeWithText("All").assertIsSelected()
 
-        rule.onNodeWithText("Work").performClick()
-        rule.onNodeWithText("Label").assertExists()
+        rule.pageTo("Work").performClick()
+        rule.onNodeWithText("Label", ignoreCase = true).assertExists()
         waitForText("Pomodoros: 1")
         rule.waitForIdle()
 
         rule.onNodeWithText("Work").assertIsSelected()
-        rule.onNodeWithText("Label").assertExists()
+        rule.onNodeWithText("Label", ignoreCase = true).assertExists()
         rule.onAllNodesWithText("Loading…").assertCountEquals(0)
     }
 
@@ -113,7 +113,7 @@ class StatsScreenStateTest {
         val workId = seed()
         show()
         waitForText("Pomodoros: 2")
-        rule.onNodeWithText("Work").performClick()
+        rule.pageTo("Work").performClick()
         waitForText("Pomodoros: 1")
 
         db.openHelper.writableDatabase.execSQL("DELETE FROM labels WHERE id = ?", arrayOf<Any>(workId))

@@ -1,10 +1,11 @@
 package com.elvisgastelum.einkpomodoro.ui.stats
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -13,10 +14,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.data.stats.StatsRepository
 import com.elvisgastelum.einkpomodoro.data.stats.StatsSnapshot
@@ -25,7 +33,7 @@ import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkTable
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
@@ -61,7 +69,11 @@ internal fun StatsScreen(repository: StatsRepository, navigate: (route: String) 
     )
 }
 
-/** Stateless body of the stats screen; scrolls so it stays usable at large font scales. */
+/**
+ * Stateless body of the stats screen. The title and the back button stay fixed on top; Today, the
+ * label filter and Last 7 days are paged sections (each starts a page and flows onto extra pages),
+ * so it stays usable at large font scales.
+ */
 @Composable
 internal fun StatsContent(
     snapshot: StatsSnapshot?,
@@ -71,15 +83,12 @@ internal fun StatsContent(
     modifier: Modifier = Modifier,
 ) {
     val content = EinkTheme.colors.content
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(EinkSpacing.lg),
-    ) {
+    val typography = EinkTheme.typography
+    Column(modifier = modifier.fillMaxSize().padding(EinkSpacing.lg)) {
         BasicText(
             text = stringResource(R.string.nav_title_stats),
             modifier = Modifier.testTag(SCREEN_TITLE_TAG),
-            style = EinkTheme.typography.headline.copy(color = content),
+            style = typography.headline.copy(color = content),
         )
         EinkButton(
             text = stringResource(R.string.nav_back_to_timer),
@@ -90,25 +99,15 @@ internal fun StatsContent(
             BasicText(
                 text = stringResource(R.string.stats_loading),
                 modifier = Modifier.padding(top = EinkSpacing.md),
-                style = EinkTheme.typography.body.copy(color = content),
+                style = typography.body.copy(color = content),
             )
             return@Column
         }
-        BasicText(
-            text = stringResource(R.string.stats_today_heading),
-            modifier = Modifier.padding(top = EinkSpacing.lg),
-            style = EinkTheme.typography.title.copy(color = content),
-        )
-        BasicText(
-            text = stringResource(R.string.stats_today_pomodoros, snapshot.todayStats.pomodoros),
-            modifier = Modifier.padding(top = EinkSpacing.xs),
-            style = EinkTheme.typography.body.copy(color = content),
-        )
-        BasicText(
-            text = stringResource(R.string.stats_today_focus, focusMinutes(snapshot.todayStats.focusMs)),
-            modifier = Modifier.padding(top = EinkSpacing.xs),
-            style = EinkTheme.typography.body.copy(color = content),
-        )
+        val locale = LocalConfiguration.current.locales[0]
+        val todayHeading = stringResource(R.string.stats_today_heading).uppercase(locale)
+        val pomodorosText = stringResource(R.string.stats_today_pomodoros, snapshot.todayStats.pomodoros)
+        val focusText = stringResource(R.string.stats_today_focus, focusMinutes(snapshot.todayStats.focusMs))
+        val filterHeading = stringResource(R.string.stats_filter_label).uppercase(locale)
         val allLabel = stringResource(R.string.stats_filter_all)
         val options = buildList<EinkChoice<Long?>> {
             add(EinkChoice(null, allLabel))
@@ -116,36 +115,89 @@ internal fun StatsContent(
                 add(EinkChoice(it.id, if (it.archived) stringResource(R.string.stats_filter_archived, it.name) else it.name))
             }
         }
-        EinkChoiceGroup(
-            options = options,
-            selected = selectedLabelId,
-            onSelect = onSelectLabel,
-            label = stringResource(R.string.stats_filter_label),
-            modifier = Modifier.padding(top = EinkSpacing.lg),
-        )
-        BasicText(
-            text = stringResource(R.string.stats_week_heading),
-            modifier = Modifier.padding(top = EinkSpacing.lg),
-            style = EinkTheme.typography.title.copy(color = content),
-        )
-        val locale = LocalConfiguration.current.locales[0]
+        val weekHeading = stringResource(R.string.stats_week_heading).uppercase(locale)
+        val columnDay = stringResource(R.string.stats_column_day)
+        val columnPomodoros = stringResource(R.string.stats_column_pomodoros)
+        val columnFocus = stringResource(R.string.stats_column_focus)
         val formatter = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
         val todayText = stringResource(R.string.stats_day_today)
-        EinkTable(
-            headers = listOf(
-                stringResource(R.string.stats_column_day),
-                stringResource(R.string.stats_column_pomodoros),
-                stringResource(R.string.stats_column_focus),
-            ),
-            rows = snapshot.days.map { day ->
-                listOf(
-                    if (day.date == snapshot.today) todayText else formatter.format(day.date),
-                    day.pomodoros.toString(),
-                    focusMinutes(day.focusMs).toString(),
-                )
-            },
-            modifier = Modifier.padding(top = EinkSpacing.sm),
-            endAlignedColumns = setOf(1, 2),
+        EinkPagedLayout(
+            modifier = Modifier.weight(1f).padding(top = EinkSpacing.lg),
+            rowSpacing = EinkSpacing.sm,
+        ) {
+            section("today") {
+                row("header") { SectionHeader(todayHeading) }
+                row("clock") {
+                    BasicText(
+                        text = snapshot.todayStats.pomodoros.toString(),
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = typography.clock.copy(color = content),
+                    )
+                }
+                row("pomodoros") { BasicText(pomodorosText, style = typography.meta.copy(color = content)) }
+                row("focus") { BasicText(focusText, style = typography.meta.copy(color = content)) }
+            }
+            section("filter") {
+                row("header") { SectionHeader(filterHeading) }
+                // One option per row (each its own group) so a long label list flows onto extra pages.
+                rows(options, key = { it.value ?: "all" }) { option ->
+                    EinkChoiceGroup(
+                        options = listOf(option),
+                        selected = selectedLabelId,
+                        onSelect = onSelectLabel,
+                    )
+                }
+            }
+            section("week") {
+                row("header") { SectionHeader(weekHeading) }
+                row("columns") {
+                    // Column labels hyphenate instead of breaking mid-word in narrow columns.
+                    StatsRow(columnDay, columnPomodoros, columnFocus, typography.meta.copy(color = content, hyphens = Hyphens.Auto))
+                }
+                rows(snapshot.days, key = { it.date }) { day ->
+                    StatsRow(
+                        day = if (day.date == snapshot.today) todayText else formatter.format(day.date),
+                        pomodoros = day.pomodoros.toString(),
+                        focus = focusMinutes(day.focusMs).toString(),
+                        style = typography.listItem.copy(color = content),
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Section heading in the inkOS style, exposed to accessibility as a heading. */
+@Composable
+private fun SectionHeader(text: String) {
+    BasicText(
+        text = text,
+        modifier = Modifier.semantics { heading() },
+        style = EinkTheme.typography.sectionHeader.copy(color = EinkTheme.colors.content),
+    )
+}
+
+/** Three-cell row shared by the column header and the day rows, so the column weights live here. */
+@Composable
+private fun StatsRow(
+    day: String,
+    pomodoros: String,
+    focus: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(text = day, modifier = Modifier.weight(1.5f), style = style)
+        BasicText(
+            text = pomodoros,
+            modifier = Modifier.weight(1f).padding(start = EinkSpacing.sm),
+            style = style.copy(textAlign = TextAlign.End),
+        )
+        BasicText(
+            text = focus,
+            modifier = Modifier.weight(1f).padding(start = EinkSpacing.sm),
+            style = style.copy(textAlign = TextAlign.End),
         )
     }
 }
