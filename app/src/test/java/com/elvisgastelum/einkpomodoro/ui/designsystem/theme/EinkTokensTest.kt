@@ -1,5 +1,6 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.theme
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,5 +37,52 @@ class EinkTokensTest {
     fun motionDurationsAreZero() {
         assertTrue(EinkMotion.allDurationsMillis.isNotEmpty())
         EinkMotion.allDurationsMillis.forEach { assertEquals(0, it) }
+    }
+
+    @Test
+    fun inkOsStylesAreInTheTypeScale() {
+        val all = EinkTypography.Default.all
+        listOf(
+            EinkTypography.Default.clock,
+            EinkTypography.Default.meta,
+            EinkTypography.Default.sectionHeader,
+            EinkTypography.Default.listItem,
+            EinkTypography.Default.monogram,
+        ).forEach { assertTrue("$it", all.contains(it)) }
+    }
+
+    @Test
+    fun clockIsTheLargestBoldStyle() {
+        val clock = EinkTypography.Default.clock
+        EinkTypography.Default.all
+            .filter { it != clock }
+            .forEach { assertTrue("${it.fontSize}", clock.fontSize.value > it.fontSize.value) }
+        assertTrue(clock.fontWeight!! >= FontWeight.Bold)
+    }
+
+    @Test
+    fun sectionHeaderIsLetterSpaced() {
+        assertTrue(EinkTypography.Default.sectionHeader.letterSpacing.value > 0f)
+    }
+
+    @Test
+    fun listItemIsLargerThanBody() {
+        assertTrue(
+            EinkTypography.Default.listItem.fontSize.value >
+                EinkTypography.Default.body.fontSize.value,
+        )
+    }
+
+    @Test
+    fun monogramSizeIsAMultipleOfFourAndFitsTheTouchTarget() {
+        assertEquals(40.dp, EinkSize.monogram)
+        assertEquals(0f, EinkSize.monogram.value % 4f, 0f)
+        assertTrue(EinkSize.monogram <= EinkSize.minTouchTarget)
+    }
+
+    @Test
+    fun dottedBorderGapIsAMultipleOfFour() {
+        assertEquals(0f, EinkBorder.dotGap.value % 4f, 0f)
+        assertTrue(EinkBorder.dotGap.value > 0f)
     }
 }

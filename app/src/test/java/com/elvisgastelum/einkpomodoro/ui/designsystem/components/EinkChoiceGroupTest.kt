@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -190,5 +191,24 @@ class EinkChoiceGroupTest {
         val layout = results.single()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
         assertTrue(node.fetchSemanticsNode().size.height >= layout.size.height)
+    }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        var selections = 0
+        setGroup(selected = 1L, enabled = false, onSelect = { selections++ })
+        options.forEach { option ->
+            val node = rule.onNodeWithText(option.label)
+            node.assertIsNotEnabled()
+            node.performClick()
+            assertDisabledLook(rule, node, colors)
+        }
+        assertEquals("A disabled group must not call onSelect", 0, selections)
+        // The pixel check covers the group outline; each option label is checked above.
+        val pixels = nodePixels(rule, rule.onNodeWithTag(groupTag))
+        assertTrue(
+            "No pixel of a disabled control may use the content color",
+            pixels.none { it == colors.content.toArgb() },
+        )
     }
 }

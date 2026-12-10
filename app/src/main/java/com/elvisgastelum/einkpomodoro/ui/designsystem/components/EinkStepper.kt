@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.elvisgastelum.einkpomodoro.R
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -35,6 +36,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * must be positive and [range] must not be empty); a button is disabled once it reaches its bound.
  * The value is a polite live region so assistive tech announces changes. Buttons share [einkBorder]
  * focus.
+ * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
  */
 @Composable
 fun EinkStepper(
@@ -55,7 +57,9 @@ fun EinkStepper(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(EinkSpacing.sm)) {
         BasicText(
             text = label,
-            style = EinkTheme.typography.body.copy(color = EinkTheme.colors.content),
+            style = EinkTheme.typography.body.copy(
+                color = EinkTheme.colors.contentFor(enabled),
+            ),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(EinkSpacing.md),
@@ -75,7 +79,7 @@ fun EinkStepper(
                 text = valueText(value),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = EinkTheme.typography.title.copy(
-                    color = EinkTheme.colors.content,
+                    color = EinkTheme.colors.contentFor(enabled),
                     textAlign = TextAlign.Center,
                 ),
             )
@@ -105,7 +109,7 @@ private fun StepButton(
         modifier = Modifier
             .defaultMinSize(minWidth = EinkSize.minTouchTarget, minHeight = EinkSize.minTouchTarget)
             .background(EinkTheme.colors.background)
-            .einkBorder(interactionSource)
+            .einkBorder(interactionSource, enabled = enabled)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -123,7 +127,7 @@ private fun StepButton(
         BasicText(
             text = glyph,
             style = EinkTheme.typography.title.copy(
-                color = EinkTheme.colors.content,
+                color = EinkTheme.colors.contentFor(enabled),
                 textAlign = TextAlign.Center,
             ),
         )

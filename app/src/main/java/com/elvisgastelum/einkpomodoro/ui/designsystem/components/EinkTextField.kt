@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -36,6 +37,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * accessibility, so the visible label and error texts clear their own semantics and TalkBack does
  * not read them a second time. The value is single line and scrolls horizontally when it is longer
  * than the field.
+ * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
  */
 @Composable
 fun EinkTextField(
@@ -56,7 +58,7 @@ fun EinkTextField(
             modifier = Modifier
                 .clearAndSetSemantics {}
                 .padding(bottom = EinkSpacing.xs),
-            style = EinkTheme.typography.caption.copy(color = colors.content),
+            style = EinkTheme.typography.caption.copy(color = colors.contentFor(enabled)),
         )
         BasicTextField(
             value = value,
@@ -65,13 +67,13 @@ fun EinkTextField(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = EinkSize.minTouchTarget)
                 .background(colors.background)
-                .einkBorder(interactionSource)
+                .einkBorder(interactionSource, enabled = enabled)
                 .semantics {
                     contentDescription = label
                     if (errorMessage != null) error(errorMessage)
                 },
             enabled = enabled,
-            textStyle = EinkTheme.typography.body.copy(color = colors.content),
+            textStyle = EinkTheme.typography.body.copy(color = colors.contentFor(enabled)),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions = if (onImeAction != null) {
                 KeyboardActions(onAny = { onImeAction() })
@@ -80,7 +82,7 @@ fun EinkTextField(
             },
             singleLine = true,
             interactionSource = interactionSource,
-            cursorBrush = SolidColor(colors.content),
+            cursorBrush = SolidColor(colors.contentFor(enabled)),
             decorationBox = { innerTextField ->
                 Column(
                     modifier = Modifier.padding(
@@ -98,7 +100,7 @@ fun EinkTextField(
                 modifier = Modifier
                     .clearAndSetSemantics {}
                     .padding(top = EinkSpacing.xs),
-                style = EinkTheme.typography.caption.copy(color = colors.content),
+                style = EinkTheme.typography.caption.copy(color = colors.contentFor(enabled)),
             )
         }
     }

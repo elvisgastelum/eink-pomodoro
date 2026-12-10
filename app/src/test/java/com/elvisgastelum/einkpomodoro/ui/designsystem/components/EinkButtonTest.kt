@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -137,5 +139,43 @@ class EinkButtonTest {
         rule.onNodeWithTag(tag).assertIsNotEnabled()
         rule.onNodeWithTag(tag).performClick()
         assertEquals(0, clicks)
+    }
+
+    @Test
+    fun disabledShowsGrayTextAndDottedOutline() {
+        var clicks = 0
+        setButton(enabled = false, onClick = { clicks++ })
+        val node = rule.onNodeWithTag(tag)
+        node.assertIsNotEnabled()
+        node.performClick()
+        assertEquals("A disabled button must not call onClick", 0, clicks)
+        assertDisabledLook(rule, node, colors)
+    }
+
+    @Test
+    fun disabledLooksDisabledInDarkTheme() {
+        var clicks = 0
+        rule.setContent {
+            EinkTheme(mode = EinkThemeMode.Dark) {
+                KeyboardInputMode {
+                    EinkButton("Start", { clicks++ }, Modifier.testTag(tag), enabled = false)
+                }
+            }
+        }
+        val node = rule.onNodeWithTag(tag)
+        node.assertIsNotEnabled()
+        node.performClick()
+        assertEquals("A disabled button must not call onClick", 0, clicks)
+        assertDisabledLook(rule, node, EinkColors.Dark)
+    }
+
+    @Test
+    fun enabledOutlineIsSolid() {
+        setButton()
+        val edge = topEdgePixels(rule, rule.onNodeWithTag(tag), 1.dp)
+        assertTrue(
+            "An enabled outline must be solid, without background gaps",
+            edge.none { it == colors.background.toArgb() },
+        )
     }
 }
