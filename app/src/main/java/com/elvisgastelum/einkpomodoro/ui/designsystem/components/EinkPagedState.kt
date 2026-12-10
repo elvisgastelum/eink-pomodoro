@@ -147,12 +147,14 @@ fun rememberEinkPagedState(initialPage: Int = 0): EinkPagedState =
  * so the result is `[0]` when there are no rows.
  *
  * A page is empty until it holds a row with a height above 0. A row flagged in [sectionStarts]
- * sets a pending break that applies before the first row of that section with a height above 0,
- * and only when the current page is not empty. Otherwise a row moves to a new page when it does
- * not fit in what is left of [pageHeight] and the page is not empty. A row taller than
- * [pageHeight] gets a page of its own. [spacing] is counted only between two rows with a height
- * above 0 on the same page. Rows with no height never break a page and take no spacing, so a
- * section that draws nothing adds no blank page.
+ * sets a pending break at its own index, so the break starts at the section's first row even when
+ * that row has no height. It applies to the section's first row with a height above 0, and only
+ * when the current page is not empty; the new page then starts at the flagged row, which keeps
+ * the section's leading rows with it. Otherwise a row moves to a new page when it does not fit in
+ * what is left of [pageHeight] and the page is not empty. A row taller than [pageHeight] gets a
+ * page of its own. [spacing] is counted only between two rows with a height above 0 on the same
+ * page. Rows with no height never break a page and take no spacing, so a section that draws
+ * nothing adds no blank page.
  */
 internal fun paginate(
     rowHeights: IntArray,
@@ -162,20 +164,23 @@ internal fun paginate(
 ): IntArray {
     val starts = mutableListOf(0)
     var pageEmpty = true
-    var pendingBreak = false
+    var pendingBreakRow = -1
     var used = 0
     for (row in rowHeights.indices) {
-        if (sectionStarts[row]) pendingBreak = true
+        if (sectionStarts[row]) pendingBreakRow = row
         val height = rowHeights[row]
         if (height <= 0) continue
-        if (!pageEmpty && (pendingBreak || used + spacing + height > pageHeight)) {
+        if (!pageEmpty && pendingBreakRow >= 0) {
+            starts += pendingBreakRow
+            used = height
+        } else if (!pageEmpty && used + spacing + height > pageHeight) {
             starts += row
             used = height
         } else {
             used += if (pageEmpty) height else spacing + height
         }
         pageEmpty = false
-        pendingBreak = false
+        pendingBreakRow = -1
     }
     return starts.toIntArray()
 }

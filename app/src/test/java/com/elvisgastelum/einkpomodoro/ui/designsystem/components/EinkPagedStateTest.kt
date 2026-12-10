@@ -73,7 +73,18 @@ class EinkPagedStateTest {
     @Test
     fun paginateZeroHeightFirstRowStillLetsTheSectionStartANewPage() {
         val result = paginate(intArrayOf(10, 0, 10), booleanArrayOf(true, true, false), 300, 0)
-        assertArrayEquals(intArrayOf(0, 2), result)
+        assertArrayEquals(intArrayOf(0, 1), result)
+    }
+
+    @Test
+    fun paginateLeadingZeroHeightRowsStartTheirSectionsPage() {
+        val result = paginate(
+            intArrayOf(100, 0, 0, 100),
+            booleanArrayOf(true, true, false, false),
+            1000,
+            0,
+        )
+        assertArrayEquals(intArrayOf(0, 1), result)
     }
 
     @Test
