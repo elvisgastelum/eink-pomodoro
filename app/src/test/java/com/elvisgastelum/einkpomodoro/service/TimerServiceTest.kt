@@ -2,10 +2,12 @@ package com.elvisgastelum.einkpomodoro.service
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.telephony.TelephonyManager
+import com.elvisgastelum.einkpomodoro.domain.clock.Clock
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.notification.NotificationChannels
@@ -382,5 +384,141 @@ class TimerServiceTest {
         h.assertAlarmArmedAt(rebasedEnd)
         assertTrue(h.sessionEnded().isEmpty())
         assertEquals("SYNC", h.stateChanged().single().getStringExtra(TimerBroadcasts.EXTRA_EVENT))
+    }
+
+    /** Starts a service the way the system does after process death: a null intent. */
+    private fun restartWithNullIntent(startId: Int = 1): Pair<ServiceController<TimerService>, Int> {
+        val controller = Robolectric.buildService(TimerService::class.java)
+        controllers += controller
+        controller.create()
+        val result = controller.get().onStartCommand(null, 0, startId)
+        return controller to result
+    }
+
+    private fun simulateProcessDeath() {
+        h.clearAlarms()
+        h.clearBroadcasts()
+        assertFalse(h.engine.isServiceAlive)
+    }
+
+    @Test
+    fun onStartCommandReturnsStickyForNullAndNormalIntents() {
+        val (_, nullResult) = restartWithNullIntent()
+        assertEquals(Service.START_STICKY, nullResult)
+        h.awaitQueuedCommands()
+
+        val controller = Robolectric.buildService(TimerService::class.java).also { controllers += it }
+        controller.create()
+        val normal = controller.get().onStartCommand(TimerServiceIntents.pause(h.app), 0, 2)
+        assertEquals(Service.START_STICKY, normal)
+        h.awaitQueuedCommands()
+    }
+
+    @Test
+    fun restartWithNullIntentKeepsRunningSessionRearmsAlarmAndGoesForeground() {
+        val work = h.execute(TimerAction.Start()).after.session!!
+        h.clock.advanceBy(60_000L)
+        simulateProcessDeath()
+
+        val (controller, _) = restartWithNullIntent()
+        h.awaitUntil(message = "foreground notification and state broadcast") {
+            shadowOf(controller.get()).lastForegroundNotification != null && h.stateChanged().isNotEmpty()
+        }
+        h.awaitQueuedCommands()
+
+        val shadow = shadowOf(controller.get())
+        assertEquals(TimerService.NOTIFICATION_ID, shadow.lastForegroundNotificationId)
+        assertEquals(NotificationChannels.ONGOING_ID, shadow.lastForegroundNotification.channelId)
+        assertFalse(shadow.isStoppedBySelf)
+        assertEquals(work, h.storedSession())
+        assertTrue(h.storedSession().run is RunState.Running)
+        h.assertAlarmArmedAt(h.wallEndOf(work))
+        assertTrue(h.sessionEnded().isEmpty())
+        assertEquals("SYNC", h.stateChanged().single().getStringExtra(TimerBroadcasts.EXTRA_EVENT))
+    }
+
+    @Test
+    fun restartWithNullIntentAfterExpiredSessionInUnknownBootRecordsMissedAndStops() {
+        val work = h.execute(TimerAction.Start()).after.session!!
+        h.clock.advanceBy(work.plannedMs + 1_000L)
+        h.clock.boots = Clock.UNKNOWN_BOOT_COUNT
+        simulateProcessDeath()
+
+        val (controller, _) = restartWithNullIntent()
+        h.awaitUntil(message = "service to stop itself after the missed session") {
+            shadowOf(controller.get()).isStoppedBySelf && h.stateChanged().isNotEmpty()
+        }
+
+        val shadow = shadowOf(controller.get())
+        assertEquals(TimerService.NOTIFICATION_ID, shadow.lastForegroundNotificationId)
+        assertServiceLeftAndNotificationRemoved(controller)
+        assertNull(h.storedState().session)
+        h.assertNoAlarm()
+        val ended = h.sessionEnded().single()
+        assertEquals("MISSED", ended.getStringExtra(TimerBroadcasts.EXTRA_STATUS))
+        assertEquals(work.uuid, ended.getStringExtra(TimerBroadcasts.EXTRA_SESSION_UUID))
+        assertFalse(ended.getBooleanExtra(TimerBroadcasts.EXTRA_COMPLETED, true))
+        assertFalse(ended.getBooleanExtra(TimerBroadcasts.EXTRA_NEXT_STARTED, true))
+        assertEquals(
+            listOf(TimerBroadcasts.ACTION_SESSION_ENDED, TimerBroadcasts.ACTION_TIMER_STATE_CHANGED),
+            h.broadcasts().map { it.action },
+        )
+        val changed = h.stateChanged().single()
+        assertEquals("END", changed.getStringExtra(TimerBroadcasts.EXTRA_EVENT))
+        assertEquals("IDLE", changed.getStringExtra(TimerBroadcasts.EXTRA_RUN_STATE))
+    }
+
+    @Test
+    fun restartWithNullIntentAfterExpiredSessionInSameBootRecordsCompletedWithoutAutoStart() {
+        h.setAutoStart(true)
+        val work = h.execute(TimerAction.Start()).after.session!!
+        h.clock.advanceBy(work.plannedMs + 1_000L)
+        simulateProcessDeath()
+
+        val (controller, _) = restartWithNullIntent()
+        h.awaitUntil(message = "service to stop itself after the completed session") {
+            shadowOf(controller.get()).isStoppedBySelf && h.stateChanged().isNotEmpty()
+        }
+
+        assertServiceLeftAndNotificationRemoved(controller)
+        val state = h.storedState()
+        assertNull(state.session)
+        assertEquals(Phase.SHORT_BREAK, state.nextPhase)
+        h.assertNoAlarm()
+        val ended = h.sessionEnded().single()
+        assertEquals("COMPLETED", ended.getStringExtra(TimerBroadcasts.EXTRA_STATUS))
+        assertEquals(work.uuid, ended.getStringExtra(TimerBroadcasts.EXTRA_SESSION_UUID))
+        assertTrue(ended.getBooleanExtra(TimerBroadcasts.EXTRA_COMPLETED, false))
+        assertFalse(ended.getBooleanExtra(TimerBroadcasts.EXTRA_NEXT_STARTED, true))
+        val changed = h.stateChanged().single()
+        assertEquals("END", changed.getStringExtra(TimerBroadcasts.EXTRA_EVENT))
+        assertEquals("IDLE", changed.getStringExtra(TimerBroadcasts.EXTRA_RUN_STATE))
+    }
+
+    @Test
+    fun restartWithNullIntentKeepsPausedSessionPostsPausedNotificationAndStops() {
+        h.execute(TimerAction.Start())
+        h.clock.advanceBy(60_000L)
+        val paused = h.execute(TimerAction.Pause).after.session!!
+        h.clock.advanceBy(10 * 60_000L)
+        simulateProcessDeath()
+
+        val (controller, _) = restartWithNullIntent()
+        h.awaitUntil(message = "service to stop itself with the paused notification") {
+            shadowOf(controller.get()).isStoppedBySelf && h.stateChanged().isNotEmpty()
+        }
+
+        val shadow = shadowOf(controller.get())
+        assertTrue(shadow.isForegroundStopped)
+        assertFalse("paused notification must be kept", shadow.notificationShouldRemoved)
+        assertFalse("paused notification is detached from the service", shadow.isLastForegroundNotificationAttached)
+        assertNotNull(postedNotification())
+        assertEquals(paused, h.storedSession())
+        assertTrue(h.storedSession().run is RunState.Paused)
+        h.assertNoAlarm()
+        assertTrue(h.sessionEnded().isEmpty())
+        val changed = h.stateChanged().single()
+        assertEquals("SYNC", changed.getStringExtra(TimerBroadcasts.EXTRA_EVENT))
+        assertEquals("PAUSED", changed.getStringExtra(TimerBroadcasts.EXTRA_RUN_STATE))
     }
 }

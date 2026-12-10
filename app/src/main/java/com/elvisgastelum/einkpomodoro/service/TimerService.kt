@@ -25,7 +25,9 @@ import kotlinx.coroutines.withContext
  * Foreground service (type specialUse) that keeps the process alive while a session runs.
  *
  * It runs only while a session is running: pause stops it and leaves the paused notification,
- * resume starts it again. Drive it with [TimerServiceIntents]. Every start calls
+ * resume starts it again. Drive it with [TimerServiceIntents]. It is sticky: when the system kills
+ * the process while a session runs, it restarts the service with no intent and the stored session
+ * is restored ([TimerAction.Restore]). Every start calls
  * `startForeground` before the service stops, even for a rejected command. The ongoing
  * notification is posted only on timer events, never on a tick. It never reacts to audio focus or
  * calls, so neither stops the timer.
@@ -57,16 +59,11 @@ class TimerService : Service(), TimerForegroundHost {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = if (intent == null) restartAction() else TimerServiceIntents.actionOf(intent) ?: TimerAction.Sync
+        // A null intent is the system restarting the sticky service after it killed the process.
+        val action = if (intent == null) TimerAction.Restore else TimerServiceIntents.actionOf(intent) ?: TimerAction.Sync
         scope.launch { perform(action, startId) }
-        return START_NOT_STICKY
+        return START_STICKY
     }
-
-    /**
-     * The action for a restart without an intent. Unreachable while [onStartCommand] returns
-     * START_NOT_STICKY; MVP-43 makes the service sticky and replaces this with a restore.
-     */
-    private fun restartAction(): TimerAction = TimerAction.Sync
 
     override fun onDestroy() {
         engine.detach(this)

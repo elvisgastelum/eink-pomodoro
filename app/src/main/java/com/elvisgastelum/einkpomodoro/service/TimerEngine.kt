@@ -32,7 +32,7 @@ enum class TimerEvent {
     /** The session reached its end (completed or missed). */
     END,
 
-    /** No command: the stored state was re-applied after an outside change (boot, clock change). */
+    /** No command: the stored state was re-applied after an outside change (boot, process restart, clock change). */
     SYNC,
 }
 
@@ -74,6 +74,16 @@ sealed interface TimerAction {
 
     /** Re-apply the stored state: alarm, notification and a [TimerEvent.SYNC] broadcast. */
     data object Sync : TimerAction {
+        override val event: TimerEvent get() = TimerEvent.SYNC
+    }
+
+    /**
+     * Reconcile the stored state after the process restarted ([TimerRepository.restore]), then
+     * re-apply it like [Sync]. A session past its end is recorded (MISSED unless the boot is known to
+     * be the same, then COMPLETED with no auto-start) and reported as [TimerEvent.END]; otherwise
+     * the stored state, running or paused, is kept and reported as [TimerEvent.SYNC].
+     */
+    data object Restore : TimerAction {
         override val event: TimerEvent get() = TimerEvent.SYNC
     }
 }
@@ -148,6 +158,7 @@ class TimerEngine(
             TimerAction.Reset -> transition(action, before, reset(before))
             TimerAction.Complete -> complete(before)
             TimerAction.Sync -> TimerTransition(action.event, accepted = true, before = before, after = before)
+            TimerAction.Restore -> restore(before)
         }
         if (transition.accepted) {
             alarms.sync(transition.after)
@@ -181,6 +192,12 @@ class TimerEngine(
         }
         alarms.sync(rebased)
         return TimerTransition(TimerEvent.END, false, before, rebased)
+    }
+
+    private suspend fun restore(before: TimerState): TimerTransition {
+        val outcome = repository.restore()
+        val event = if (outcome.record != null) TimerEvent.END else TimerAction.Restore.event
+        return TimerTransition(event, outcome.accepted, before, outcome.state, outcome.record)
     }
 
     private fun wallEndOf(state: TimerState): Long? =
