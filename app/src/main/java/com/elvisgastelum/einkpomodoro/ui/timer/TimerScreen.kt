@@ -1,6 +1,7 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -110,9 +111,11 @@ internal fun TimerScreen(
         if (shortcuts == null || pendingShortcut == null || currentState == null || pickData == null) {
             return@LaunchedEffect
         }
-        shortcuts.take()
-        pendingShortcut.commandFor(currentState)?.let(handleCommand)
+        val shortcut = shortcuts.take() ?: return@LaunchedEffect
+        shortcut.commandFor(currentState)?.let(handleCommand)
     }
+    // A request the screen could not run before leaving is dropped, never replayed on a later visit.
+    DisposableEffect(shortcuts) { onDispose { shortcuts?.take() } }
 
     TimerContent(
         state = state,

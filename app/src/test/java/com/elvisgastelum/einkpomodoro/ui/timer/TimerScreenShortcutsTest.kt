@@ -1,6 +1,9 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -196,6 +199,44 @@ class TimerScreenShortcutsTest {
         assertTrue(pickShown())
         assertTrue(started.isEmpty())
         assertTrue(commands.isEmpty())
+        assertNull(shortcuts.pending)
+    }
+
+    @Test
+    fun requestLeftWaitingWhenTheScreenLeavesIsDroppedNotReplayed() {
+        val loading = MutableSharedFlow<List<LabelEntity>>()
+        var shown by mutableStateOf(true)
+        rule.setContent {
+            EinkTheme {
+                CompositionLocalProvider(LocalTimerShortcuts provides shortcuts) {
+                    if (shown) {
+                        TimerScreen(
+                            timerState = timer,
+                            settings = flowOf(Settings()),
+                            clock = clock,
+                            onCommand = { commands += it },
+                            navigate = { },
+                            refreshController = RefreshController { false },
+                            activeLabels = loading,
+                            defaultLabelId = default,
+                            onStart = { started += it },
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        post(TimerShortcut.StartPause)
+        assertEquals(TimerShortcut.StartPause, shortcuts.pending)
+        shown = false
+        rule.waitForIdle()
+        assertNull(shortcuts.pending)
+        runBlocking { loading.emit(listOf(label(1, "Alpha"))) }
+        shown = true
+        rule.waitForIdle()
+        assertTrue(commands.isEmpty())
+        assertTrue(started.isEmpty())
+        assertTrue(!pickShown())
         assertNull(shortcuts.pending)
     }
 

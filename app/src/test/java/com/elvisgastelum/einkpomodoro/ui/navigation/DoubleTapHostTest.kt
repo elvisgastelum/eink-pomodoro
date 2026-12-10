@@ -103,6 +103,27 @@ class DoubleTapHostTest {
     }
 
     @Test
+    fun doubleTapOnADisabledButtonNeverRunsTheCallbackNorClicks() {
+        rule.setContent {
+            EinkTheme {
+                DoubleTapHost({ doubleTaps++ }, Modifier.size(320.dp, 480.dp).testTag("host")) {
+                    EinkButton(
+                        text = "Go",
+                        onClick = { buttonClicks++ },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth().height(96.dp).testTag("button"),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("host").performTouchInput { click(onButton()); advanceEventTime(100); click(onButton()) }
+        settle()
+        assertEquals(0, buttonClicks)
+        assertEquals(0, doubleTaps)
+    }
+
+    @Test
     fun emptyTapThenButtonTapDoesNothing() {
         setHost()
         rule.onNodeWithTag("host").performTouchInput { click(empty()); advanceEventTime(100); click(onButton()) }

@@ -18,7 +18,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Hosts [content] and runs [onDoubleTap] when the user double taps empty space: two quick taps
  * that no child consumed.
  *
- * Controls (anything clickable, such as buttons and page rail dots), swipes and drags never count.
+ * Controls (anything clickable, such as buttons and page rail dots, enabled or not), swipes and
+ * drags never count.
  * The host only observes pointer events and never consumes them, so every tap reaches the
  * children unchanged and without added delay. When [onDoubleTap] is null no pointer handler is
  * installed. A changed callback is used without restarting the detector. Dialogs are separate

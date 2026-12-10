@@ -180,7 +180,7 @@ class AppShellDoubleTapTest {
             waitForStart()
             shadowOf(app).clearStartedServices()
             doubleTapEmptySpace()
-                rule.waitUntil(10_000) { dialogShown() }
+            rule.waitUntil(10_000) { dialogShown() }
             assertTitle(R.string.nav_title_timer)
             assertNull(shadowOf(app).nextStartedService)
             assertEquals(0, blackCount)
@@ -197,9 +197,9 @@ class AppShellDoubleTapTest {
             waitForStart()
             rule.onNodeWithText("Start").performScrollTo().performClick()
             advance(500)
-                rule.waitUntil(10_000) { dialogShown() }
+            rule.waitUntil(10_000) { dialogShown() }
             shadowOf(app).clearStartedServices()
-            rule.onNode(hasText("No label") and hasAnyAncestor(isDialog())).performTouchInput { doubleClick() }
+            rule.onNode(hasText("Label for this session") and hasAnyAncestor(isDialog())).performTouchInput { doubleClick() }
             advance(500)
             assertEquals(true, dialogShown())
             assertNull(shadowOf(app).nextStartedService)
