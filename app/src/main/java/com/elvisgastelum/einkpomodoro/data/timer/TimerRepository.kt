@@ -90,6 +90,9 @@ class TimerRepository(
     /** Reconciles the persisted state after process start or boot. */
     suspend fun restore(): TimerOutcome = dispatch(TimerCommand.Restore)
 
+    /** Re-anchors the running deadline's wall end after a wall-clock change; read the corrected wall end from the returned state. */
+    suspend fun rebaseWallClock(): TimerOutcome = dispatch(TimerCommand.RebaseWallClock)
+
     /** Handles the deadline firing; [serviceAlive] says whether an auto-started next session can run. */
     suspend fun complete(serviceAlive: Boolean): TimerOutcome =
         dispatch(TimerCommand.Complete(currentSettings(), serviceAlive))

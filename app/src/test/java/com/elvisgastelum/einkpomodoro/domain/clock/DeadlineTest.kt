@@ -112,4 +112,63 @@ class DeadlineTest {
             Deadline.after(clock, -1L)
         }
     }
+
+    @Test
+    fun rebasedWallAfterWallJumpForwardMovesOnlyWallEnd() {
+        val clock = FakeClock()
+        val deadline = Deadline.after(clock, duration)
+        clock.advanceBy(10_000L)
+        clock.jumpWallBy(3_600_000L)
+        val remaining = deadline.remaining(clock)
+        val rebased = deadline.rebasedWall(clock)
+        assertEquals(clock.wall + remaining, rebased.wallEndMs)
+        assertEquals(remaining, rebased.remaining(clock))
+        assertEquals(deadline.elapsedEndMs, rebased.elapsedEndMs)
+        assertEquals(deadline.bootCount, rebased.bootCount)
+        assertEquals(deadline.durationMs, rebased.durationMs)
+    }
+
+    @Test
+    fun rebasedWallAfterWallJumpBackwardMovesOnlyWallEnd() {
+        val clock = FakeClock()
+        val deadline = Deadline.after(clock, duration)
+        clock.advanceBy(10_000L)
+        clock.jumpWallBy(-3_600_000L)
+        val remaining = deadline.remaining(clock)
+        val rebased = deadline.rebasedWall(clock)
+        assertEquals(clock.wall + remaining, rebased.wallEndMs)
+        assertEquals(remaining, rebased.remaining(clock))
+        assertEquals(deadline.elapsedEndMs, rebased.elapsedEndMs)
+        assertEquals(deadline.bootCount, rebased.bootCount)
+        assertEquals(deadline.durationMs, rebased.durationMs)
+    }
+
+    @Test
+    fun rebasedWallOnDifferentBootReturnsSameDeadline() {
+        val clock = FakeClock()
+        val deadline = Deadline.after(clock, duration)
+        clock.reboot(offMs = 1_000L, elapsedAfterBoot = 500L)
+        assertEquals(deadline, deadline.rebasedWall(clock))
+    }
+
+    @Test
+    fun rebasedWallWithUnknownBootCountReturnsSameDeadline() {
+        val clock = FakeClock(boots = Clock.UNKNOWN_BOOT_COUNT)
+        val deadline = Deadline.after(clock, duration)
+        clock.jumpWallBy(3_600_000L)
+        assertEquals(deadline, deadline.rebasedWall(clock))
+        val known = Deadline.after(FakeClock(), duration)
+        assertEquals(known, known.rebasedWall(clock))
+    }
+
+    @Test
+    fun rebasedWallWhenExpiredReturnsSameDeadline() {
+        val clock = FakeClock()
+        val deadline = Deadline.after(clock, duration)
+        clock.advanceBy(duration)
+        clock.jumpWallBy(3_600_000L)
+        assertEquals(deadline, deadline.rebasedWall(clock))
+        clock.advanceBy(1_000L)
+        assertEquals(deadline, deadline.rebasedWall(clock))
+    }
 }

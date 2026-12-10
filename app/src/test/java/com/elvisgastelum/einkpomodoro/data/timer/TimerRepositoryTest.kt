@@ -15,6 +15,7 @@ import com.elvisgastelum.einkpomodoro.data.settings.SettingsRepository
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
 import com.elvisgastelum.einkpomodoro.domain.timer.PomodoroStateMachine
 import com.elvisgastelum.einkpomodoro.domain.timer.Rejection
+import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerSettings
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.domain.timer.ZoneProvider
@@ -293,5 +294,39 @@ class TimerRepositoryTest {
 
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
             delegate.updateData(transform)
+    }
+
+    @Test
+    fun rebaseWallClockPersistsCorrectedWallEnd() = runTest {
+        val scopeA = newScope()
+        val repoA = newRepository(newDataStore(scopeA))
+        repoA.start()
+        clock.advanceBy(5 * 60_000L)
+        clock.jumpWallBy(3_600_000L)
+        val outcome = repoA.rebaseWallClock()
+        assertTrue(outcome.accepted)
+        val expectedWallEnd = clock.wall + 20 * 60_000L
+        val returned = (outcome.state.session!!.run as RunState.Running).deadline
+        assertEquals(expectedWallEnd, returned.wallEndMs)
+        scopeA.coroutineContext[Job]!!.cancelAndJoin()
+
+        val repoB = newRepository(newDataStore(newScope()))
+        val stored = repoB.state.first()
+        assertEquals(outcome.state, stored)
+        assertEquals(expectedWallEnd, (stored.session!!.run as RunState.Running).deadline.wallEndMs)
+        assertTrue(rows().isEmpty())
+    }
+
+    @Test
+    fun rebaseWallClockWhenPausedPersistsUnchangedState() = runTest {
+        val repo = newRepository(newDataStore(newScope()))
+        repo.start()
+        clock.advanceBy(5 * 60_000L)
+        val paused = repo.pause().state
+        clock.jumpWallBy(-3_600_000L)
+        val outcome = repo.rebaseWallClock()
+        assertTrue(outcome.accepted)
+        assertEquals(paused, outcome.state)
+        assertEquals(paused, repo.state.first())
     }
 }
