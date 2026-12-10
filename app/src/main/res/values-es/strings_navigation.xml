@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_title_timer">Temporizador</string>
+    <string name="nav_title_onboarding">Bienvenida</string>
+    <string name="nav_title_settings">Ajustes</string>
+    <string name="nav_title_labels">Etiquetas</string>
+    <string name="nav_title_stats">Estadísticas</string>
+    <string name="nav_open_settings">Ajustes</string>
+    <string name="nav_open_labels">Etiquetas</string>
+    <string name="nav_open_stats">Estadísticas</string>
+    <string name="nav_back_to_timer">Volver al temporizador</string>
+    <string name="nav_onboarding_get_started">Comenzar</string>
+</resources>
