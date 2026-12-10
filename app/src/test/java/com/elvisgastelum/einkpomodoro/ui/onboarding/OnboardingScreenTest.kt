@@ -14,13 +14,15 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
@@ -29,6 +31,7 @@ import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.permissions.FullScreenIntentShadow
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.startRouteFor
@@ -77,8 +80,21 @@ class OnboardingScreenTest {
         rule.waitForIdle()
     }
 
+    private fun setContentAtTwiceTheFontScale() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                EinkTheme { OnboardingScreen(container) { navigated += it } }
+            }
+        }
+    }
+
+    private fun goToPage(n: Int) {
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.designsystem_paged_go_to_page, n)).performClick()
+        rule.waitForIdle()
+    }
+
     private fun assertStep(titleId: Int, number: Int, count: Int) {
-        rule.onNodeWithText(str(titleId)).assertIsDisplayed()
+        rule.onNodeWithText(str(titleId), ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText(rule.activity.getString(R.string.onboarding_step_counter, number, count))
             .assertIsDisplayed()
     }
@@ -106,7 +122,7 @@ class OnboardingScreenTest {
             rule.onNodeWithTag("screen_title")
                 .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             assertStep(titleId, index + 1, 3)
-            rule.onNodeWithText(str(titleId))
+            rule.onNodeWithText(str(titleId), ignoreCase = true)
                 .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             if (index < steps.lastIndex) click(R.string.onboarding_skip)
         }
@@ -252,13 +268,29 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun lastButtonScrollsIntoViewAtTwiceTheFontScale() {
-        rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                EinkTheme { OnboardingScreen(container) { navigated += it } }
-            }
+    fun skipAndPrimaryStayOnScreenOnEveryPageAtTwiceTheFontScale() {
+        setContentAtTwiceTheFontScale()
+        rule.onNodeWithTag(EINK_PAGE_RAIL_TAG).assertExists()
+        var visited = 0
+        for (page in 1..10) {
+            val dot = rule.onAllNodesWithContentDescription(rule.activity.getString(R.string.designsystem_paged_go_to_page, page)).fetchSemanticsNodes()
+            if (dot.isEmpty()) break
+            goToPage(page)
+            rule.onNodeWithText(str(R.string.onboarding_skip)).assertIsDisplayed()
+            rule.onNodeWithText(str(R.string.onboarding_allow_notifications)).assertIsDisplayed()
+            visited++
         }
-        rule.onNodeWithText(str(R.string.onboarding_skip)).performScrollTo().assertIsDisplayed()
+        assertTrue(visited >= 2)
+    }
+
+    @Test
+    fun aStepWithSeveralPagesPagesWithTheRailAndSkipStillAdvances() {
+        setContentAtTwiceTheFontScale()
+        rule.onNodeWithText(str(R.string.onboarding_notifications_title), ignoreCase = true).assertIsDisplayed()
+        goToPage(2)
+        rule.onNodeWithText(str(R.string.onboarding_notifications_title), ignoreCase = true).assertIsNotDisplayed()
+        click(R.string.onboarding_skip)
+        assertStep(R.string.onboarding_full_screen_title, 2, 3)
     }
 
     @Test
