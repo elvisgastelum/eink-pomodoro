@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- State description read by accessibility services for EinkToggle. -->
+    <string name="designsystem_toggle_on">On</string>
+    <string name="designsystem_toggle_off">Off</string>
+    <!-- EinkStepper buttons; %1$s is the stepper label. -->
+    <string name="designsystem_stepper_decrease">Decrease %1$s</string>
+    <string name="designsystem_stepper_increase">Increase %1$s</string>
+    <!-- Default EinkDialog dismiss button label. -->
+    <string name="designsystem_dialog_dismiss">Cancel</string>
+</resources>
