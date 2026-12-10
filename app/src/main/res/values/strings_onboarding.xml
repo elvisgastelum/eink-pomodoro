@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_step_counter">Step %1$d of %2$d</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_body">Allow notifications so the app can tell you when a session ends.</string>
+    <string name="onboarding_full_screen_title">Full-screen alert</string>
+    <string name="onboarding_full_screen_body">Allow full-screen alerts so the end of a session shows over the lock screen.</string>
+    <string name="onboarding_battery_title">Battery optimization</string>
+    <string name="onboarding_battery_body">This opens the system battery-optimization list. Choose All apps, then %1$s, then Don\'t optimize (or Unrestricted), so timers keep running.</string>
+    <string name="onboarding_status_allowed">Status: Allowed</string>
+    <string name="onboarding_status_not_allowed">Status: Not allowed</string>
+    <string name="onboarding_allow_notifications">Allow notifications</string>
+    <string name="onboarding_open_settings">Open settings</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+</resources>
