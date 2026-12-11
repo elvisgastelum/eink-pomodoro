@@ -3,9 +3,12 @@ package com.elvisgastelum.einkpomodoro.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +27,7 @@ import com.elvisgastelum.einkpomodoro.service.TimerServiceIntents
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -92,6 +96,8 @@ class AppShellDoubleTapTest {
     }
 
     private fun startedAction(): String? = shadowOf(app).nextStartedService?.action
+
+    private fun storedWorkMinutes(): Int = runBlocking { container.settingsRepository.settings.first().workMinutes }
 
     private fun dialogShown() =
         rule.onAllNodes(hasText("No label") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
@@ -229,6 +235,80 @@ class AppShellDoubleTapTest {
         advance(500)
         assertTitle(R.string.nav_title_timer)
         assertNotNull(shadowOf(app).nextStartedService)
+        assertEquals(0, blackCount)
+    }
+
+    @Test
+    fun refreshScreenFlashesOnSettings() {
+        show(DoubleTapAction.RefreshScreen)
+        clickText(R.string.nav_open_settings)
+        assertTitle(R.string.nav_title_settings)
+        doubleTapEmptySpace()
+        assertEquals(1, blackCount)
+        assertTitle(R.string.nav_title_settings)
+    }
+
+    @Test
+    fun openLabelsFromSettings() {
+        show(DoubleTapAction.OpenLabels)
+        clickText(R.string.nav_open_settings)
+        assertTitle(R.string.nav_title_settings)
+        doubleTapEmptySpace()
+        assertTitle(R.string.nav_title_labels)
+        assertEquals(0, blackCount)
+    }
+
+    @Test
+    fun doubleTapOnASettingsControlRunsOnlyTheControl() {
+        show(DoubleTapAction.OpenStats)
+        clickText(R.string.nav_open_settings)
+        val increaseWork = hasContentDescription(
+            rule.activity.getString(R.string.designsystem_stepper_increase, str(R.string.settings_work_label)),
+        )
+        rule.waitUntil(10_000) { rule.onAllNodes(increaseWork).fetchSemanticsNodes().isNotEmpty() }
+        val before = storedWorkMinutes()
+        try {
+            rule.pageTo(increaseWork).performTouchInput { doubleClick() }
+            advance(500)
+            assertTitle(R.string.nav_title_settings)
+            rule.waitUntil(10_000) { storedWorkMinutes() != before }
+            assertEquals(0, blackCount)
+        } finally {
+            // The settings DataStore is one per process, so put the work length back for later tests.
+            runBlocking { container.settingsRepository.setWorkMinutes(before) }
+        }
+    }
+
+    @Test
+    fun refreshScreenFlashesOnLabels() {
+        show(DoubleTapAction.RefreshScreen)
+        clickText(R.string.nav_open_labels)
+        assertTitle(R.string.nav_title_labels)
+        doubleTapEmptySpace()
+        assertEquals(1, blackCount)
+        assertTitle(R.string.nav_title_labels)
+    }
+
+    @Test
+    fun openSettingsFromLabels() {
+        show(DoubleTapAction.OpenSettings)
+        clickText(R.string.nav_open_labels)
+        assertTitle(R.string.nav_title_labels)
+        doubleTapEmptySpace()
+        assertTitle(R.string.nav_title_settings)
+        assertEquals(0, blackCount)
+    }
+
+    @Test
+    fun doubleTapOnALabelsControlRunsOnlyTheControl() {
+        show(DoubleTapAction.OpenStats)
+        clickText(R.string.nav_open_labels)
+        rule.pageTo(str(R.string.labels_add)).performTouchInput { doubleClick() }
+        advance(500)
+        assertTitle(R.string.nav_title_labels)
+        // The field carries the error in its semantics; the visible error text clears its own.
+        val emptyNameError = SemanticsMatcher.expectValue(SemanticsProperties.Error, str(R.string.labels_error_empty))
+        rule.waitUntil(10_000) { rule.onAllNodes(emptyNameError).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, blackCount)
     }
 
