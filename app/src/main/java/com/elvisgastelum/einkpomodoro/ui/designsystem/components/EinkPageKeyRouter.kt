@@ -25,6 +25,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *     pageKeyRouter.onKeyUp(keyCode) || super.onKeyUp(keyCode, event)
  * ```
  *
+ * A dialog opens its own window, whose keys never reach the Activity, so [EinkDialog] gives its
+ * content a router of its own and forwards its window's keys to it.
+ *
  * Key events and composition both run on the main thread, so the router does no locking.
  */
 class EinkPageKeyRouter {

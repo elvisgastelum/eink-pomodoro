@@ -1,8 +1,10 @@
 package com.elvisgastelum.einkpomodoro.ui.timer
 
+import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +27,10 @@ import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
 import com.elvisgastelum.einkpomodoro.domain.timer.LabelChoice
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPageKeyRouter
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.LocalEinkPageKeyRouter
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.pressKeyInDialog
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,20 +66,24 @@ class TimerLabelPickTest {
     private fun content(
         labelFlow: Flow<List<LabelEntity>> = labels,
         fontScale: Float? = null,
+        keyRouter: EinkPageKeyRouter? = null,
     ): @androidx.compose.runtime.Composable () -> Unit = {
         EinkTheme {
             val body: @androidx.compose.runtime.Composable () -> Unit = {
-                TimerScreen(
-                    timerState = timer,
-                    settings = flowOf(Settings()),
-                    clock = FakeClock(),
-                    onCommand = { },
-                    navigate = { },
-                    refreshController = RefreshController { false },
-                    activeLabels = labelFlow,
-                    defaultLabelId = default,
-                    onStart = { started += it },
-                )
+                // MainActivity provides the router in the app; tests that press keys provide one too.
+                CompositionLocalProvider(LocalEinkPageKeyRouter provides keyRouter) {
+                    TimerScreen(
+                        timerState = timer,
+                        settings = flowOf(Settings()),
+                        clock = FakeClock(),
+                        onCommand = { },
+                        navigate = { },
+                        refreshController = RefreshController { false },
+                        activeLabels = labelFlow,
+                        defaultLabelId = default,
+                        onStart = { started += it },
+                    )
+                }
             }
             if (fontScale != null) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale), body)
@@ -94,6 +105,14 @@ class TimerLabelPickTest {
     private fun inDialog(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
     private fun pageInDialog(text: String) = rule.pageTo(hasText(text) and hasAnyAncestor(isDialog()))
+
+    private fun dialogPage(): String? =
+        rule.onNode(hasTestTag(EINK_PAGE_RAIL_TAG) and hasAnyAncestor(isDialog())).fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+
+    /** Rows of other pages stay composed but unplaced, so placed means on the visible page. */
+    private fun placedInDialog(text: String): Boolean =
+        rule.onNode(hasText(text) and hasAnyAncestor(isDialog())).fetchSemanticsNode().layoutInfo.isPlaced
 
     @Test
     fun listsOnlyNonArchivedLabels() {
@@ -227,6 +246,54 @@ class TimerLabelPickTest {
         pageInDialog("Label number 20").performClick()
         inDialog("Start").performClick()
         assertEquals(listOf<LabelChoice>(LabelChoice.Chosen(20L)), started)
+    }
+
+    @Test
+    fun volumeKeysPageTheLabelList() {
+        labels.value = (1L..20L).map { label(it, "Label number $it") }
+        rule.setContent(content(fontScale = 2f, keyRouter = EinkPageKeyRouter()))
+        clickStart()
+        val first = dialogPage()
+        val match = Regex("Page 1 of (\\d+)").matchEntire(first.orEmpty())
+        assertTrue("Unexpected rail description: $first", match != null)
+        val n = match!!.groupValues[1].toInt()
+        assertTrue(n >= 2)
+        assertTrue(placedInDialog("No label"))
+
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertEquals("Page 2 of $n", dialogPage())
+        assertFalse(placedInDialog("No label"))
+
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals("Page 1 of $n", dialogPage())
+        assertTrue(placedInDialog("No label"))
+
+        // On the first page the key is still consumed, like on other screens.
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals("Page 1 of $n", dialogPage())
+
+        repeat(n - 1) { assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN)) }
+        assertEquals("Page $n of $n", dialogPage())
+        assertTrue(placedInDialog("Label number 20"))
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertEquals("Page $n of $n", dialogPage())
+    }
+
+    @Test
+    // A phone-sized screen: the default test screen caps the list so low that three rows page.
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun volumeKeysChangeTheVolumeWhenTheLabelListFitsOnOnePage() {
+        labels.value = listOf(label(1, "Alpha"), label(2, "Beta"))
+        rule.setContent(content(keyRouter = EinkPageKeyRouter()))
+        clickStart()
+        // One page: the dialog shows no page rail.
+        assertTrue(
+            rule.onAllNodes(hasTestTag(EINK_PAGE_RAIL_TAG) and hasAnyAncestor(isDialog()))
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        assertFalse(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertFalse(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
+        inDialog("Alpha").assertIsDisplayed()
     }
 }
 
