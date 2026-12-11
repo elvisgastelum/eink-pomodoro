@@ -12,10 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertCountEquals
@@ -78,6 +80,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -201,6 +204,33 @@ class LabelsScreenTest {
         openActions(name)
         rule.onNode(inDialog(hasContentDescription(str(actionCd, name)))).performClick()
         rule.waitForIdle()
+    }
+
+    /** The open dialog's window height in px. */
+    private fun dialogWindowHeight(): Int =
+        (rule.onNode(isDialog()).fetchSemanticsNode().root as ViewRootForTest).view.height
+
+    /**
+     * Pages the open dialog's body with its page down action until the node matching [matcher] is
+     * placed, and asserts it shows whole inside the dialog window. Bounds in root are already
+     * clipped by the window, so the node's unclipped bottom is compared.
+     */
+    private fun pageDialogTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        val target = inDialog(matcher)
+        var steps = 0
+        while (!isPlaced(target)) {
+            check(steps++ < 10) { "No page of the dialog holds: ${matcher.description}" }
+            rule.onNode(inDialog(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown)))
+                .performSemanticsAction(SemanticsActions.PageDown)
+            rule.waitForIdle()
+        }
+        val node = rule.onNode(target).assertIsDisplayed()
+        val semantics = node.fetchSemanticsNode()
+        assertTrue(
+            "${matcher.description} shows whole in the dialog window",
+            semantics.positionInRoot.y + semantics.size.height <= dialogWindowHeight(),
+        )
+        return node
     }
 
     private fun dialogCount() = rule.onAllNodes(isDialog()).fetchSemanticsNodes(atLeastOneRootRequired = false).size
@@ -348,6 +378,33 @@ class LabelsScreenTest {
         waitForNoDialog()
         rule.onNode(rowOf("Work")).assertExists()
         assertEquals(0, dialogCount())
+    }
+
+    @Test
+    fun longLabelNameAtLargeSystemFontKeepsEveryActionReachable() {
+        // The system font scale reaches the dialog window; a LocalDensity override does not.
+        RuntimeEnvironment.setFontScale(2f)
+        val name = "Quarterly planning and review with the whole product team"
+        seed(name)
+        show()
+        openActions(name)
+        assertTrue(
+            "the actions dialog pages at 2x font",
+            rule.onAllNodes(inDialog(hasTestTag(EINK_PAGE_RAIL_TAG))).fetchSemanticsNodes().isNotEmpty(),
+        )
+        pageDialogTo(hasContentDescription(str(R.string.labels_rename_cd, name)))
+        pageDialogTo(hasText(str(R.string.designsystem_dialog_dismiss)))
+        pageDialogTo(hasContentDescription(str(R.string.labels_archive_cd, name))).performClick()
+        rule.waitForIdle()
+        waitForText(R.string.labels_archived_heading, present = true)
+        waitForNoDialog()
+
+        openActions(name)
+        pageDialogTo(hasText(str(R.string.designsystem_dialog_dismiss)))
+        pageDialogTo(hasContentDescription(str(R.string.labels_restore_cd, name))).performClick()
+        rule.waitForIdle()
+        waitForText(R.string.labels_archived_heading, present = false)
+        assertEquals(1, runBlocking { dao.observeActive().first().size })
     }
 
     @Test
