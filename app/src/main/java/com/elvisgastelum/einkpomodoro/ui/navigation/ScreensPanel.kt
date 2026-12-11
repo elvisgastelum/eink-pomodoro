@@ -21,6 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -178,6 +183,19 @@ internal fun Modifier.screensPanelSwipe(open: MutableState<Boolean>): Modifier =
             onRightToLeft = { open.value = true },
             onLeftToRight = { open.value = false },
         )
+    }
+
+/**
+ * Toggles [open] when the Menu key is released: the keyboard and D-pad way to open and close the
+ * panel, since the swipe needs a touch screen. Compose sends a key to the focused node and then to
+ * its ancestors, so it reaches this once focus is anywhere inside; the Menu key's down and up are
+ * both consumed.
+ */
+internal fun Modifier.screensPanelMenuKey(open: MutableState<Boolean>): Modifier =
+    onKeyEvent { event ->
+        if (event.key != Key.Menu) return@onKeyEvent false
+        if (event.type == KeyEventType.KeyUp) open.value = !open.value
+        true
     }
 
 /**

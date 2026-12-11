@@ -81,10 +81,13 @@ fun AppShell(container: AppContainer) {
  * platform's default fit inside the system bars and cutout.
  *
  * On the screens in [SCREENS_PANEL_ROUTES] a right-to-left swipe opens the [ScreensPanel] over the
- * screen, inside the same padding; Back or a left-to-right swipe closes it. The screen stays
- * composed underneath, hidden from accessibility, keyboard focus and the volume keys, so closing
- * returns to the same page. Moving to another screen through the panel or a double tap closes it.
- * Onboarding has no panel.
+ * screen, inside the same padding; Back or a left-to-right swipe closes it. The swipe may start
+ * anywhere on the screen, so it works when started a little inside the right edge, where gesture
+ * navigation keeps its own Back swipe. TalkBack can't perform the swipe, so the timer offers an
+ * accessibility action that opens the panel; with a keyboard or D-pad the Menu key opens and closes
+ * it. The screen stays composed underneath, hidden from accessibility, keyboard focus and the
+ * volume keys, so closing returns to the same page. Moving to another screen through the panel or a
+ * double tap closes it. Onboarding has no panel.
  *
  * @param refreshController the app-wide flash controller; tests pass their own.
  */
@@ -125,7 +128,13 @@ fun AppShellContent(
                         .background(EinkTheme.colors.background)
                         .testTag(APP_SHELL_TAG)
                         .windowInsetsPadding(SafeAreaInsets)
-                        .then(if (panelAllowed) Modifier.screensPanelSwipe(panelOpen) else Modifier),
+                        .then(
+                            if (panelAllowed) {
+                                Modifier.screensPanelSwipe(panelOpen).screensPanelMenuKey(panelOpen)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     // Under the open panel the screen is hidden from accessibility, focus can't
                     // enter it, and it gets no volume keys; it registers again, as the newest
@@ -144,7 +153,7 @@ fun AppShellContent(
                             LocalEinkPageKeyRouter provides if (showPanel) null else pageKeyRouter,
                         ) {
                             when (navigator.current) {
-                                Routes.TIMER -> TimerScreen(container, navigator::navigate)
+                                Routes.TIMER -> TimerScreen(container, onOpenScreens = { panelOpen.value = true })
                                 Routes.ONBOARDING -> OnboardingScreen(container, navigator::navigate)
                                 Routes.SETTINGS -> SettingsScreen(container, navigator::navigate)
                                 Routes.LABELS -> LabelsScreen(container, navigator::navigate)

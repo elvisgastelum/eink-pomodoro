@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,7 +30,6 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
-import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.LocalEinkColors
 
 /** How an [EinkButton] looks. Neither style draws an outline at rest. */
 enum class EinkButtonStyle {
@@ -120,23 +118,6 @@ internal fun Modifier.einkButtonSurface(
             if (showRing) surface.border(EinkBorder.thick, colors.border) else surface
         }
     }
-}
-
-/**
- * Provides the palette for content drawn on a [EinkButtonStyle.Main] fill: background and content
- * swap, so text and marks such as a monogram read in the background color on the fill.
- */
-@Composable
-internal fun OnMainFill(content: @Composable () -> Unit) {
-    val colors = EinkTheme.colors
-    CompositionLocalProvider(
-        LocalEinkColors provides colors.copy(
-            background = colors.content,
-            content = colors.background,
-            border = colors.background,
-        ),
-        content = content,
-    )
 }
 
 /** A rectangular ring [width] wide in [color], drawn [inset] inside the bounds over the content. */

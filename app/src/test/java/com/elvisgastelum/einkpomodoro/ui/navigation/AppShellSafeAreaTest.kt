@@ -156,11 +156,11 @@ class AppShellSafeAreaTest {
         assertShellDrawsEdgeToEdge()
         assertContentInsideSafeArea("timer")
         listOf(
-            R.string.nav_open_settings to "settings",
-            R.string.nav_open_labels to "labels",
-            R.string.nav_open_stats to "stats",
-        ).forEach { (link, screen) ->
-            open(link)
+            Routes.SETTINGS to "settings",
+            Routes.LABELS to "labels",
+            Routes.STATS to "stats",
+        ).forEach { (route, screen) ->
+            rule.openThroughPanel(route)
             assertShellDrawsEdgeToEdge()
             assertContentInsideSafeArea(screen)
             open(R.string.nav_back_to_timer)
@@ -200,7 +200,7 @@ class AppShellSafeAreaTest {
         runBlocking { labelRepository(container).let { repo -> repeat(LABELS) { repo.create("Label $it") } } }
         show(Settings(onboardingDone = true))
         dispatch(systemInsets())
-        open(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         val withoutKeyboard = pagedListBottom()
 
         dispatch(systemInsets(ime = IME))
@@ -215,7 +215,7 @@ class AppShellSafeAreaTest {
         runBlocking { labelRepository(container).create(LABEL) }
         show(Settings(onboardingDone = true))
         dispatch(systemInsets())
-        open(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         val row = hasContentDescription(rule.activity.getString(R.string.labels_actions_cd, LABEL))
         awaitPlaced(row)
         rule.onNode(row).performClick()

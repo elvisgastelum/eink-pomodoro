@@ -81,7 +81,6 @@ class TimerScreenShortcutsTest {
                         settings = flowOf(Settings()),
                         clock = clock,
                         onCommand = { commands += it },
-                        navigate = { },
                         refreshController = RefreshController { false },
                         activeLabels = labelFlow,
                         defaultLabelId = default,
@@ -164,7 +163,6 @@ class TimerScreenShortcutsTest {
                             commands += it
                             if (commands.size == 1) shortcuts.request(TimerShortcut.StartPause)
                         },
-                        navigate = { },
                         refreshController = RefreshController { false },
                         activeLabels = labels,
                         defaultLabelId = default,
@@ -243,7 +241,6 @@ class TimerScreenShortcutsTest {
                             settings = flowOf(Settings()),
                             clock = clock,
                             onCommand = { commands += it },
-                            navigate = { },
                             refreshController = RefreshController { false },
                             activeLabels = labelFlow,
                             defaultLabelId = default,
