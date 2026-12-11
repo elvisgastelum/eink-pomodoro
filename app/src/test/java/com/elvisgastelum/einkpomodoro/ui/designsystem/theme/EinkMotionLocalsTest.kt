@@ -3,7 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.designsystem.theme
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

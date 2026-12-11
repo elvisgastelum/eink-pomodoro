@@ -12,7 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,6 +30,9 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.timer.TIMER_DIGITS_TAG
 import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -303,7 +306,12 @@ class AppShellDoubleTapTest {
             assertEquals(0, blackCount)
         } finally {
             // The settings DataStore is one per process, so put the work length back for later tests.
-            runBlocking { container.settingsRepository.setWorkMinutes(before) }
+            // DataStore runs a write's transform in the writer's context, so the double click's
+            // second write may still wait on the test dispatcher: a blocking write here would queue
+            // behind it forever. Write from IO and keep the test running until it lands.
+            val reset = CoroutineScope(Dispatchers.IO).async { container.settingsRepository.setWorkMinutes(before) }
+            rule.waitUntil(10_000) { reset.isCompleted }
+            runBlocking { reset.await() }
         }
     }
 

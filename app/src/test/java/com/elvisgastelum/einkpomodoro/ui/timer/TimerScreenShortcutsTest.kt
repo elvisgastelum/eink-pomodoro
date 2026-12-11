@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import com.elvisgastelum.einkpomodoro.data.db.LabelEntity
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -24,11 +24,13 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.LocalTimerShortcuts
 import com.elvisgastelum.einkpomodoro.ui.navigation.TimerShortcut
 import com.elvisgastelum.einkpomodoro.ui.navigation.TimerShortcuts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -219,7 +221,10 @@ class TimerScreenShortcutsTest {
         assertTrue(commands.isEmpty())
         assertTrue(started.isEmpty())
         assertTrue(!pickShown())
-        runBlocking { loading.emit(listOf(label(1, "Alpha"))) }
+        // The screen collects on the test dispatcher, which a blocking emit on this thread would
+        // stall: emit from IO and keep the test running until the screen has taken the list.
+        val emit = CoroutineScope(Dispatchers.IO).launch { loading.emit(listOf(label(1, "Alpha"))) }
+        rule.waitUntil(5_000) { emit.isCompleted }
         rule.waitForIdle()
         assertTrue(pickShown())
         assertTrue(started.isEmpty())
