@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -32,7 +33,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.moveBy
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -59,7 +59,11 @@ import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPageKeyRouter
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.KeyboardInputMode
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.LocalEinkPageKeyRouter
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.focus
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.pixelFromLeft
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
 import kotlinx.coroutines.runBlocking
@@ -600,6 +604,29 @@ class ScreensPanelTest {
             rule.onRoot().performKeyInput { pressKey(Key.Tab) }
             rule.waitForIdle()
             rule.onNode(isFocused(), useUnmergedTree = true).assert(inPanel)
+        }
+    }
+
+    @Test
+    fun focusThickensTheMonogramRingOfAPanelRow() {
+        show(keyboardMode = true)
+        swipeShellLeft()
+        assertPanelShown()
+        val row = rule.onNodeWithTag(screensPanelRowTag(Routes.STATS))
+        // The monogram starts at the row's left edge: its ring spans 0-2 dp at rest and 0-4 dp
+        // focused, so 3 dp in is the background at rest and the ring color when focused.
+        org.junit.Assert.assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, row, 3.dp))
+        row.focus(rule)
+        org.junit.Assert.assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, row, 3.dp))
+    }
+
+    @Test
+    fun unfocusedPanelRowsDrawNoOutline() {
+        show()
+        swipeShellLeft()
+        assertPanelShown()
+        listOf(Routes.STATS, Routes.LABELS).forEach {
+            assertPlainButtonLook(rule, rule.onNodeWithTag(screensPanelRowTag(it)), EinkColors.Light)
         }
     }
 }

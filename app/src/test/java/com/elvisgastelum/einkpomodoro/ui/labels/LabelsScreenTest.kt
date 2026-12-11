@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -54,6 +55,11 @@ import com.elvisgastelum.einkpomodoro.data.labels.LabelWriteResult
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertMainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertWidthFollowsText
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.topEdgePixels
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTypography
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
@@ -724,5 +730,40 @@ class LabelsScreenTest {
 
     private class ArchiveFailingDao(delegate: LabelDao) : LabelDao by delegate {
         override suspend fun archive(id: Long): Int = throw SQLiteException("archive failed")
+    }
+
+    @Test
+    fun addLooksMainAndBackLooksPlain() {
+        show()
+        goToPageOf(hasText(str(R.string.labels_add)))
+        assertMainButtonLook(rule, rule.onNodeWithText(str(R.string.labels_add)), EinkColors.Light)
+        goToPageOf(hasText(str(R.string.nav_back_to_timer)))
+        assertPlainButtonLook(rule, rule.onNodeWithText(str(R.string.nav_back_to_timer)), EinkColors.Light)
+    }
+
+    @Test
+    fun addFollowsItsText() {
+        show()
+        goToPageOf(hasText(str(R.string.labels_add)))
+        assertWidthFollowsText(rule, rule.onNodeWithText(str(R.string.labels_add)))
+    }
+
+    @Test
+    fun addFillTurnsGrayWhileAWriteIsInFlight() {
+        val gate = CompletableDeferred<Unit>()
+        try {
+            show(repo(GatedDao(dao, gate)))
+            add("Work")
+            goToPageOf(hasText(str(R.string.labels_add)))
+            val addButton = rule.onNodeWithText(str(R.string.labels_add))
+            addButton.assertIsNotEnabled()
+            val edge = topEdgePixels(rule, addButton, 1.dp)
+            assertTrue(
+                "A disabled main button must be filled with the disabled gray",
+                edge.all { it == EinkColors.Light.disabled.toArgb() },
+            )
+        } finally {
+            gate.complete(Unit)
+        }
     }
 }

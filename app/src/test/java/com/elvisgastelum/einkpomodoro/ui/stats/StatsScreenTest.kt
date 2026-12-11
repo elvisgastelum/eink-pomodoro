@@ -8,6 +8,9 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.di.AppContainer
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertWidthFollowsText
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
@@ -41,5 +44,16 @@ class StatsScreenTest {
         }
         rule.onNodeWithText("Back to timer").performClick()
         assertEquals(listOf(Routes.TIMER), routes)
+    }
+
+    @Test
+    fun backToTimerLooksPlainAndFollowsItsText() {
+        rule.setContent { EinkTheme { StatsScreen(container) {} } }
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithText("Back to timer").fetchSemanticsNodes().isNotEmpty()
+        }
+        val back = rule.onNodeWithText("Back to timer")
+        assertPlainButtonLook(rule, back, EinkColors.Light)
+        assertWidthFollowsText(rule, back)
     }
 }

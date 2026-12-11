@@ -43,6 +43,7 @@ import com.elvisgastelum.einkpomodoro.data.labels.LabelWriteResult
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkActionDialog
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkBanner
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButtonStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialogAction
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkMonogram
@@ -193,6 +194,7 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
                 text = stringResource(R.string.labels_add),
                 onClick = { submitNew() },
                 enabled = !busy,
+                style = EinkButtonStyle.Main,
             )
         }
     }

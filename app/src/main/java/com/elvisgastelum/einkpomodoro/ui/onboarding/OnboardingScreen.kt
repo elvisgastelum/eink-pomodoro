@@ -40,6 +40,7 @@ import com.elvisgastelum.einkpomodoro.permissions.PermissionState
 import com.elvisgastelum.einkpomodoro.permissions.permissionStatus
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkBanner
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButtonStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.rememberEinkPagedState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
@@ -222,12 +223,14 @@ internal fun OnboardingContent(
                 ),
                 onClick = onNext,
                 modifier = Modifier.padding(top = EinkSpacing.md),
+                style = EinkButtonStyle.Main,
             )
         } else {
             EinkButton(
                 text = stringResource(primaryRes),
                 onClick = onPrimary,
                 modifier = Modifier.padding(top = EinkSpacing.md),
+                style = EinkButtonStyle.Main,
             )
             EinkButton(
                 text = stringResource(R.string.onboarding_skip),

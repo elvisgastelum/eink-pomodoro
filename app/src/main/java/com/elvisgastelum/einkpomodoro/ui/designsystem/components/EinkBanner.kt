@@ -19,8 +19,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 
 /**
  * Full-width bordered message banner (for example the notifications-denied notice). The message
- * wraps and is announced politely when it changes. An end-aligned [EinkButton] is shown only when
- * both [actionLabel] and [onAction] are set. No shading, no motion.
+ * wraps and is announced politely when it changes. An end-aligned [EinkButtonStyle.Plain]
+ * [EinkButton] is shown only when both [actionLabel] and [onAction] are set. No shading, no motion.
  */
 @Composable
 fun EinkBanner(
