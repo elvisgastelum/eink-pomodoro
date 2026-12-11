@@ -322,6 +322,29 @@ class EinkDialogTest {
         assertFalse(open.value)
         rule.onNode(isDialog()).assertDoesNotExist()
     }
+
+    // Button restyle (MVP-68)
+
+    @Test
+    fun dialogConfirmLooksMainAndDismissLooksPlain() {
+        show()
+        assertMainButtonLook(rule, rule.onNode(hasButtonRole("Reset")), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.onNode(hasButtonRole("Cancel")), EinkColors.Light)
+    }
+
+    @Test
+    fun dialogButtonsFollowTheirText() {
+        show()
+        listOf("Reset", "Cancel").forEach {
+            assertWidthFollowsText(rule, rule.onNode(hasButtonRole(it)))
+        }
+    }
+
+    @Test
+    fun actionDialogDismissLooksPlain() {
+        showActions(onDismissRequest = {}, actions = listOf(EinkDialogAction("Rename") {}))
+        assertPlainButtonLook(rule, rule.onNode(hasButtonRole("Cancel")), EinkColors.Light)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

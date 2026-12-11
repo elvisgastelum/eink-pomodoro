@@ -43,6 +43,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * remaining case. The dim behind the dialog is left at its default because it is not motion.
  *
  * Text wraps and is never truncated; the buttons flow onto a second line when they do not fit.
+ * The confirm button is the dialog's [EinkButtonStyle.Main] action and the dismiss button is
+ * [EinkButtonStyle.Plain]; both are as wide as their text.
  *
  * The volume keys page an [EinkPagedLayout] in [content] the same way they page a screen; see
  * [rememberDialogPageKeyRouter].
@@ -66,7 +68,7 @@ fun EinkDialog(
             verticalArrangement = Arrangement.spacedBy(EinkSpacing.md),
         ) {
             EinkButton(text = dismissText, onClick = onDismiss)
-            EinkButton(text = confirmText, onClick = onConfirm)
+            EinkButton(text = confirmText, onClick = onConfirm, style = EinkButtonStyle.Main)
         }
     }
 }
@@ -83,7 +85,8 @@ class EinkDialogAction(
 
 /**
  * Bordered modal dialog that offers [actions] as full-width [EinkListRow]s under its [title] and one
- * [dismissText] button that closes it, for more choices than [EinkDialog]'s dismiss / confirm pair.
+ * [EinkButtonStyle.Plain] [dismissText] button that closes it, for more choices than [EinkDialog]'s
+ * dismiss / confirm pair.
  * An action does not close the dialog by itself; its [EinkDialogAction.onClick] decides.
  *
  * The window, the lack of motion, text wrapping and the volume keys work as in [EinkDialog]. The
@@ -112,7 +115,7 @@ fun EinkActionDialog(
                 )
             }
         }
-        EinkButton(text = dismissText, onClick = onDismissRequest)
+        EinkButton(text = dismissText, onClick = onDismissRequest, style = EinkButtonStyle.Plain)
     }
 }
 
