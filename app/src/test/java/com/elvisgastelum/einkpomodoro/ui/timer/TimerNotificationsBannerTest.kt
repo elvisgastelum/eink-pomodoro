@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -33,6 +34,7 @@ import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
+import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -87,14 +89,17 @@ class TimerNotificationsBannerTest {
                         settings = flowOf(Settings()),
                         clock = clock,
                         onCommand = { commands += it },
-                        navigate = { },
                         refreshController = RefreshController { false },
                         onStart = { started += it },
                         permissionStatus = status,
                     )
                 }
                 val sized = @Composable {
-                    if (box != null) Box(Modifier.requiredSize(box.first, box.second)) { screen() } else screen()
+                    if (box != null) {
+                        Box(Modifier.requiredSize(box.first, box.second)) { screen() }
+                    } else {
+                        screen()
+                    }
                 }
                 if (fontScale != null) WithFontScale(fontScale, sized) else sized()
             }
@@ -102,7 +107,7 @@ class TimerNotificationsBannerTest {
         rule.waitForIdle()
     }
 
-    private fun running() = TimerState(
+    private fun running(remainingMs: Long = 25 * 60_000L) = TimerState(
         session = ActiveSession(
             uuid = "u1",
             phase = Phase.WORK,
@@ -111,7 +116,7 @@ class TimerNotificationsBannerTest {
             plannedMs = 25 * 60_000L,
             startWall = 0L,
             cycleIndex = 0,
-            run = RunState.Running(Deadline.after(clock, 25 * 60_000L)),
+            run = RunState.Running(Deadline.after(clock, remainingMs)),
         ),
     )
 
@@ -124,32 +129,74 @@ class TimerNotificationsBannerTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h640dp")
     fun bannerStaysVisibleOnEveryPage() {
-        // Font scale 1: the banner is short, so it sits fixed above the pages.
-        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 480.dp)
+        // In its last minute the home has one more row. In a 320 x 496 dp box the banner and its
+        // gap (184 dp) take at most half of the 376 dp the padding and the 88 dp footer leave, so
+        // it sits fixed above the pages; the 192 dp pages can't hold the title, the clock, "Last
+        // minute" and the meta line, so the home takes two pages.
+        timer.value = running(remainingMs = 30_000L)
+        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 496.dp)
         val pager = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         pager.assertExists()
-        repeat(20) {
-            rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
-            pager.performSemanticsAction(SemanticsActions.PageDown)
-            rule.waitForIdle()
+        pager.performSemanticsAction(SemanticsActions.PageDown)
+        rule.waitForIdle()
+        assertFalse(rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().layoutInfo.isPlaced)
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        // The controls are the fixed footer, under the pages on every page.
+        listOf("Reset", "Pause", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.pageTo(hasTestTag(SCREEN_TITLE_TAG)).assertIsDisplayed()
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        listOf("Reset", "Pause", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bannerJoinsThePagesWhenItWouldCrowdThem() {
+        // At 2x the banner (474 dp) fits a whole 568 dp page, but not the 393 dp a fixed footer
+        // (175 dp) would leave, so the controls page too rather than clip it.
+        show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 600.dp)
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        // The controls are not fixed below the banner's page: they joined the pages.
+        listOf("Reset", "Start", "Skip").forEach {
+            assertFalse("$it is fixed", rule.onNodeWithText(it).fetchSemanticsNode().layoutInfo.isPlaced)
         }
-        listOf("Start", "Labels", "Stats", "Settings", "Clean screen").forEach {
+        // Its page holds all of it, the button included: boundsInRoot is clipped by the pages, so a
+        // clipped button ends there before its own unclipped bottom.
+        val button = rule.onNodeWithText("Open settings").assertIsDisplayed().fetchSemanticsNode()
+        val buttonBottom = button.positionInRoot.y + button.size.height
+        assertEquals(
+            "the button ends at $buttonBottom but is clipped at ${button.boundsInRoot.bottom}",
+            buttonBottom,
+            button.boundsInRoot.bottom,
+            0.5f,
+        )
+        rule.pageTo(hasTestTag(TIMER_DIGITS_TAG)).assertIsDisplayed()
+        assertFalse(rule.onNodeWithTag("timer_notifications_banner").fetchSemanticsNode().layoutInfo.isPlaced)
+        listOf("Reset", "Start", "Skip").forEach {
             rule.pageTo(it).assertIsDisplayed()
-            rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
         }
+        rule.pageTo(hasTestTag("timer_notifications_banner")).assertIsDisplayed()
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun bannerJoinsThePagesWhenItWouldCrowdThem() {
+    fun everythingStaysReachableWhenTheBannerIsTallerThanAPage() {
+        // At 2x on the default 320 x 470 dp window the banner (474 dp) is taller than any page, so
+        // its own page clips it, as it already did before the controls moved to the footer. The
+        // footer still joins the pages, and paging still reaches every row after the tall one.
         show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 470.dp)
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
-        rule.pageTo("Settings").assertIsDisplayed()
+        listOf("Reset", "Start", "Skip").forEach {
+            assertFalse("$it is fixed", rule.onNodeWithText(it).fetchSemanticsNode().layoutInfo.isPlaced)
+        }
+        rule.pageTo(hasTestTag(TIMER_DIGITS_TAG)).assertIsDisplayed()
         assertFalse(rule.onNodeWithTag("timer_notifications_banner").fetchSemanticsNode().layoutInfo.isPlaced)
-        listOf("Start", "Labels", "Stats", "Settings", "Clean screen").forEach {
+        listOf("Reset", "Start", "Skip").forEach {
             rule.pageTo(it).assertIsDisplayed()
         }
+        rule.pageTo(hasTestTag("timer_notifications_banner")).assertIsDisplayed()
     }
 
     @Test

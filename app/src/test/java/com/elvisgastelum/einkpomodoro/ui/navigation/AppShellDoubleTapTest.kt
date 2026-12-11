@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +28,7 @@ import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.service.TimerServiceIntents
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
+import com.elvisgastelum.einkpomodoro.ui.timer.TIMER_DIGITS_TAG
 import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -80,11 +83,6 @@ class AppShellDoubleTapTest {
         rule.onNodeWithTag(SCREEN_TITLE_TAG).assertTextEquals(str(id))
     }
 
-    private fun clickText(id: Int) {
-        rule.pageTo(str(id)).performClick()
-        advance(100)
-    }
-
     /** Double taps the current screen's plain title text, which counts as empty space. */
     private fun doubleTapEmptySpace() {
         rule.onNodeWithTag(SCREEN_TITLE_TAG).performTouchInput { doubleClick() }
@@ -124,7 +122,7 @@ class AppShellDoubleTapTest {
     @Test
     fun refreshScreenFlashesOnStatsToo() {
         show(DoubleTapAction.RefreshScreen)
-        clickText(R.string.nav_open_stats)
+        rule.openThroughPanel(Routes.STATS)
         assertTitle(R.string.nav_title_stats)
         doubleTapEmptySpace()
         assertEquals(1, blackCount)
@@ -167,7 +165,7 @@ class AppShellDoubleTapTest {
     @Test
     fun startPauseFromStatsOpensTheTimerAndStartsIt() {
         show(DoubleTapAction.StartPauseTimer)
-        clickText(R.string.nav_open_stats)
+        rule.openThroughPanel(Routes.STATS)
         assertTitle(R.string.nav_title_stats)
         shadowOf(app).clearStartedServices()
         doubleTapEmptySpace()
@@ -239,9 +237,39 @@ class AppShellDoubleTapTest {
     }
 
     @Test
+    fun doubleTapOnADisabledControlRunsNothing() {
+        show(DoubleTapAction.OpenStats)
+        waitForStart()
+        shadowOf(app).clearStartedServices()
+        // Before a session Skip and Reset are disabled, yet they are still controls, not empty space.
+        listOf(R.string.timer_skip, R.string.timer_reset).forEach {
+            rule.onNodeWithText(str(it)).performTouchInput { doubleClick() }
+            advance(500)
+        }
+        assertTitle(R.string.nav_title_timer)
+        assertNull(shadowOf(app).nextStartedService)
+        assertEquals(0, blackCount)
+    }
+
+    @Test
+    fun doubleTapOnTheEmptySpaceBetweenTheClockAndTheControlsRunsTheAction() {
+        show(DoubleTapAction.RefreshScreen)
+        waitForStart()
+        // Where the screen rows used to be: under the clock and the meta line, over the session line.
+        val clockBottom = rule.onNodeWithTag(TIMER_DIGITS_TAG).fetchSemanticsNode().boundsInRoot.bottom
+        val controlsTop = rule.onNodeWithText(str(R.string.timer_start)).fetchSemanticsNode().boundsInRoot.top
+        rule.onNodeWithTag(APP_SHELL_TAG).performTouchInput {
+            doubleClick(Offset(center.x, clockBottom + (controlsTop - clockBottom) * 0.6f))
+        }
+        advance(500)
+        assertEquals(1, blackCount)
+        assertTitle(R.string.nav_title_timer)
+    }
+
+    @Test
     fun refreshScreenFlashesOnSettings() {
         show(DoubleTapAction.RefreshScreen)
-        clickText(R.string.nav_open_settings)
+        rule.openThroughPanel(Routes.SETTINGS)
         assertTitle(R.string.nav_title_settings)
         doubleTapEmptySpace()
         assertEquals(1, blackCount)
@@ -251,7 +279,7 @@ class AppShellDoubleTapTest {
     @Test
     fun openLabelsFromSettings() {
         show(DoubleTapAction.OpenLabels)
-        clickText(R.string.nav_open_settings)
+        rule.openThroughPanel(Routes.SETTINGS)
         assertTitle(R.string.nav_title_settings)
         doubleTapEmptySpace()
         assertTitle(R.string.nav_title_labels)
@@ -261,7 +289,7 @@ class AppShellDoubleTapTest {
     @Test
     fun doubleTapOnASettingsControlRunsOnlyTheControl() {
         show(DoubleTapAction.OpenStats)
-        clickText(R.string.nav_open_settings)
+        rule.openThroughPanel(Routes.SETTINGS)
         val increaseWork = hasContentDescription(
             rule.activity.getString(R.string.designsystem_stepper_increase, str(R.string.settings_work_label)),
         )
@@ -282,7 +310,7 @@ class AppShellDoubleTapTest {
     @Test
     fun refreshScreenFlashesOnLabels() {
         show(DoubleTapAction.RefreshScreen)
-        clickText(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         assertTitle(R.string.nav_title_labels)
         doubleTapEmptySpace()
         assertEquals(1, blackCount)
@@ -292,7 +320,7 @@ class AppShellDoubleTapTest {
     @Test
     fun openSettingsFromLabels() {
         show(DoubleTapAction.OpenSettings)
-        clickText(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         assertTitle(R.string.nav_title_labels)
         doubleTapEmptySpace()
         assertTitle(R.string.nav_title_settings)
@@ -302,7 +330,7 @@ class AppShellDoubleTapTest {
     @Test
     fun doubleTapOnALabelsControlRunsOnlyTheControl() {
         show(DoubleTapAction.OpenStats)
-        clickText(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         rule.pageTo(str(R.string.labels_add)).performTouchInput { doubleClick() }
         advance(500)
         assertTitle(R.string.nav_title_labels)

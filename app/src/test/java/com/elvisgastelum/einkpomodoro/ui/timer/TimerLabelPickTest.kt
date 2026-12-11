@@ -80,7 +80,6 @@ class TimerLabelPickTest {
                         settings = flowOf(Settings()),
                         clock = FakeClock(),
                         onCommand = { },
-                        navigate = { },
                         refreshController = RefreshController { false },
                         activeLabels = labelFlow,
                         defaultLabelId = default,
@@ -231,9 +230,8 @@ class TimerLabelPickTest {
         clickStart()
         inDialog("Start").assertIsDisplayed()
         rule.pageTo(hasTestTag("screen_title")).assertIsDisplayed()
-        rule.pageTo("Settings").assertIsDisplayed()
-        rule.pageTo("Labels").assertIsDisplayed()
-        rule.pageTo("Stats").assertIsDisplayed()
+        rule.pageTo(hasTestTag(TIMER_DIGITS_TAG)).assertIsDisplayed()
+        rule.pageTo("Skip").assertIsDisplayed()
     }
 
     @Test

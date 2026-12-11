@@ -92,7 +92,7 @@ class AppShellTest {
     @Test
     fun timerToSettingsAndBack() {
         show(Settings(onboardingDone = true))
-        clickText(R.string.nav_open_settings)
+        rule.openThroughPanel(Routes.SETTINGS)
         assertTitle(R.string.nav_title_settings)
         clickText(R.string.nav_back_to_timer)
         assertTitle(R.string.nav_title_timer)
@@ -101,17 +101,18 @@ class AppShellTest {
     @Test
     fun timerReachesLabelsAndStats() {
         show(Settings(onboardingDone = true))
-        clickText(R.string.nav_open_labels)
+        rule.openThroughPanel(Routes.LABELS)
         assertTitle(R.string.nav_title_labels)
         clickText(R.string.nav_back_to_timer)
-        clickText(R.string.nav_open_stats)
+        rule.awaitScreenTitle(Routes.TIMER)
+        rule.openThroughPanel(Routes.STATS)
         assertTitle(R.string.nav_title_stats)
     }
 
     @Test
     fun systemBackReturnsToTimer() {
         show(Settings(onboardingDone = true))
-        clickText(R.string.nav_open_stats)
+        rule.openThroughPanel(Routes.STATS)
         assertTitle(R.string.nav_title_stats)
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -178,7 +179,7 @@ class AppShellTest {
     fun backStackSurvivesActivityRecreation() {
         val tester = StateRestorationTester(rule)
         tester.setContent { AppShellContent(container, Settings(onboardingDone = true), keepScreenOn = false) }
-        clickText(R.string.nav_open_settings)
+        rule.openThroughPanel(Routes.SETTINGS)
         assertTitle(R.string.nav_title_settings)
         tester.emulateSavedInstanceStateRestore()
         rule.waitForIdle()

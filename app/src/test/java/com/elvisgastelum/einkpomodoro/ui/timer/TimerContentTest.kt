@@ -12,16 +12,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,9 +47,10 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshPhase
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
-import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +69,6 @@ class TimerContentTest {
 
     private val clock = FakeClock()
     private val commands = mutableListOf<TimerCommand>()
-    private val navigated = mutableListOf<String>()
     private var state by mutableStateOf<TimerState?>(null)
     private var settings by mutableStateOf<Settings?>(Settings())
 
@@ -89,12 +92,13 @@ class TimerContentTest {
     private fun show(
         controller: RefreshController = RefreshController { false },
         fontScale: Float? = null,
+        onOpenScreens: (() -> Unit)? = null,
     ) {
         rule.setContent {
             EinkTheme {
                 val body: @androidx.compose.runtime.Composable () -> Unit = {
                     Box(Modifier.width(360.dp).height(480.dp)) {
-                        TimerContent(state, settings, clock, { commands += it }, { navigated += it }, refreshController = controller)
+                        TimerContent(state, settings, clock, { commands += it }, onOpenScreens = onOpenScreens, refreshController = controller)
                     }
                 }
                 if (fontScale != null) WithFontScale(fontScale, body) else body()
@@ -172,9 +176,11 @@ class TimerContentTest {
         show()
         digits().assertTextEquals("40")
         rule.onNodeWithText("Ready").assertIsDisplayed()
-        rule.onNodeWithText("Start").assertIsDisplayed()
+        rule.onNodeWithText("Start").assertIsDisplayed().assertIsEnabled()
         rule.onAllNodesWithText("Pause").assertCountEquals(0)
-        rule.onAllNodesWithText("Skip").assertCountEquals(0)
+        // Reset and Skip need a session: shown, but disabled.
+        rule.onNodeWithText("Reset").assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithText("Skip").assertIsDisplayed().assertIsNotEnabled()
     }
 
     @Test
@@ -187,16 +193,14 @@ class TimerContentTest {
     }
 
     @Test
-    fun loadingShowsTitleAndNavigationOnly() {
+    fun loadingShowsOnlyTheTitle() {
         state = null
         show()
         rule.onNodeWithTag("screen_title").assertTextEquals("Timer")
         rule.onAllNodesWithTag("timer_digits").assertCountEquals(0)
-        rule.onAllNodesWithText("Start").assertCountEquals(0)
-        rule.onNodeWithText("Settings").performClick()
-        rule.onNodeWithText("Labels").performClick()
-        rule.onNodeWithText("Stats").performClick()
-        assertEquals(listOf(Routes.SETTINGS, Routes.LABELS, Routes.STATS), navigated)
+        rule.onAllNodesWithTag(TIMER_SESSION_LINE_TAG).assertCountEquals(0)
+        rule.onAllNodesWithTag(TIMER_CONTROLS_TAG).assertCountEquals(0)
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
     }
 
     @Test
@@ -207,9 +211,7 @@ class TimerContentTest {
         rule.onNodeWithTag("screen_title").assertTextEquals("Timer")
         rule.onAllNodesWithTag("timer_digits").assertCountEquals(0)
         rule.onAllNodesWithText("Start").assertCountEquals(0)
-        rule.onNodeWithText("Settings").assertIsDisplayed()
-        rule.onNodeWithText("Labels").assertIsDisplayed()
-        rule.onNodeWithText("Stats").assertIsDisplayed()
+        rule.onAllNodesWithTag(TIMER_CONTROLS_TAG).assertCountEquals(0)
     }
 
     // b) redraw cadence
@@ -316,7 +318,7 @@ class TimerContentTest {
         tester.setContent {
             EinkTheme {
                 Box(Modifier.width(360.dp).height(480.dp)) {
-                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                    TimerContent(state, settings, clock, { commands += it })
                 }
             }
         }
@@ -344,7 +346,7 @@ class TimerContentTest {
             }
             EinkTheme {
                 FullRefreshFlash(controller) {
-                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                    TimerContent(state, settings, clock, { commands += it })
                 }
             }
         }
@@ -368,24 +370,14 @@ class TimerContentTest {
     }
 
     @Test
-    fun cleanScreenFlashesOnce() {
+    fun homeHasNoCleanScreenButton() {
         state = TimerState()
-        showWithFlash(RefreshController { true })
-        rule.pageTo("Clean screen").performClick()
-        advanceFrames(500)
-        assertEquals(1, blackCount)
-    }
-
-    @Test
-    fun cleanScreenWithoutHostDoesNotCrash() {
-        state = TimerState()
-        rule.setContent {
-            EinkTheme {
-                TimerContent(state, settings, clock, { commands += it }, { navigated += it })
-            }
-        }
-        rule.pageTo("Clean screen").performClick()
-        rule.pageTo(hasTestTag(SCREEN_TITLE_TAG)).assertIsDisplayed()
+        show()
+        // A clean screen is the double tap on empty space; the only buttons are the three controls.
+        rule.onAllNodesWithText("Clean screen").assertCountEquals(0)
+        val texts = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+            .map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        assertEquals(listOf("Reset", "Start", "Skip"), texts)
     }
 
     @Test
@@ -426,7 +418,7 @@ class TimerContentTest {
             }
             EinkTheme {
                 FullRefreshFlash(controller) {
-                    TimerContent(state, settings, clock, { commands += it }, { navigated += it })
+                    TimerContent(state, settings, clock, { commands += it })
                 }
             }
         }
@@ -444,9 +436,10 @@ class TimerContentTest {
         show()
         val buttons = rule.onAllNodes(hasClickAction())
         val nodes = buttons.fetchSemanticsNodes()
-        assertTrue(nodes.size >= 6)
-        // Rows on later pages are composed but not placed: page to each one before measuring it.
+        // Reset, Pause and Skip; the screens and the clean screen have no buttons of their own.
+        assertEquals(3, nodes.size)
         val texts = nodes.map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        assertEquals(listOf("Reset", "Pause", "Skip"), texts)
         texts.forEachIndexed { i, text ->
             val node = if (text != null) rule.pageTo(text) else buttons[i]
             node.assertHeightIsAtLeast(48.dp)
@@ -470,12 +463,12 @@ class TimerContentTest {
                 Column {
                     WithFontScale(1.5f) {
                         Box(Modifier.requiredSize(1000.dp, 480.dp)) {
-                            TimerContent(state, settings, clock, { }, { })
+                            TimerContent(state, settings, clock, { })
                         }
                     }
                     WithFontScale(2f) {
                         Box(Modifier.requiredSize(1000.dp, 480.dp)) {
-                            TimerContent(state, settings, clock, { }, { })
+                            TimerContent(state, settings, clock, { })
                         }
                     }
                 }
@@ -489,11 +482,39 @@ class TimerContentTest {
     }
 
     @Test
-    fun navigationStaysReachableAtLargeFontScale() {
+    fun controlsStayOnScreenAtLargeFontScale() {
         state = running(60_000L * 10)
         show(fontScale = 2f)
-        listOf("Settings", "Labels", "Stats").forEach {
-            rule.pageTo(it).assertIsDisplayed()
+        // The controls are a fixed footer: on screen without paging, wrapped rather than clipped.
+        listOf("Reset", "Pause", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    // f) screens panel for TalkBack
+
+    private fun openScreensAction(tag: String): CustomAccessibilityAction? =
+        rule.onNodeWithTag(tag).fetchSemanticsNode().config
+            .getOrNull(SemanticsActions.CustomActions)
+            ?.singleOrNull { it.label == "Go to" }
+
+    @Test
+    fun titleAndClockOfferAnActionThatOpensTheScreensPanel() {
+        var opened = 0
+        state = TimerState()
+        show(onOpenScreens = { opened++ })
+        listOf(SCREEN_TITLE_TAG, TIMER_DIGITS_TAG).forEachIndexed { index, tag ->
+            val action = openScreensAction(tag)
+            assertNotNull("no Go to action on $tag", action)
+            assertTrue(action!!.action())
+            assertEquals(index + 1, opened)
         }
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun noScreensPanelActionWithoutAPanel() {
+        state = TimerState()
+        show()
+        assertNull(openScreensAction(SCREEN_TITLE_TAG))
+        assertNull(openScreensAction(TIMER_DIGITS_TAG))
     }
 }

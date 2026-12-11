@@ -35,9 +35,12 @@ import kotlinx.coroutines.flow.flowOf
  * while notifications are denied. Shortcut requests from [LocalTimerShortcuts] run through the same
  * path as the buttons once the screen has loaded. The footer names the session's label, archived
  * or not.
+ *
+ * @param onOpenScreens opens the screens panel; it backs the accessibility action that lets
+ *   TalkBack users, who can't swipe the panel open, reach the other screens. Null offers no action.
  */
 @Composable
-fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
+fun TimerScreen(container: AppContainer, onOpenScreens: (() -> Unit)? = null) {
     val context = LocalContext.current
     val timerFlow = remember(container) { container.timerRepository.state }
     val settingsFlow = remember(container) { container.settingsRepository.settings }
@@ -50,7 +53,7 @@ fun TimerScreen(container: AppContainer, navigate: (route: String) -> Unit) {
         settings = settingsFlow,
         clock = container.clock,
         onCommand = { context.startForegroundService(it.intent(context)) },
-        navigate = navigate,
+        onOpenScreens = onOpenScreens,
         activeLabels = labelsFlow,
         allLabels = allLabelsFlow,
         defaultLabelId = defaultFlow,
@@ -65,7 +68,7 @@ internal fun TimerScreen(
     settings: Flow<Settings>,
     clock: Clock,
     onCommand: (TimerCommand) -> Unit,
-    navigate: (String) -> Unit,
+    onOpenScreens: (() -> Unit)? = null,
     refreshController: RefreshController? = LocalRefreshController.current,
     activeLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
     allLabels: Flow<List<LabelEntity>> = flowOf(emptyList()),
@@ -127,7 +130,7 @@ internal fun TimerScreen(
         settings = currentSettings,
         clock = clock,
         onCommand = handleCommand,
-        navigate = navigate,
+        onOpenScreens = onOpenScreens,
         refreshController = refreshController,
         labelName = labelName,
         notices = { if (permissionStatus != null) NotificationsNotice(permissionStatus) },

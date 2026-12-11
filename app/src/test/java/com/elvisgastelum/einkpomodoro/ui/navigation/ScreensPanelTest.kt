@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -65,14 +67,17 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.pixelFromLeft
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
-import com.elvisgastelum.einkpomodoro.ui.timer.pageTo
+import com.elvisgastelum.einkpomodoro.ui.timer.TIMER_DIGITS_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -89,8 +94,8 @@ class ScreensPanelTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val container: AppContainer =
-        ApplicationProvider.getApplicationContext<EinkPomodoroApp>().container
+    private val app = ApplicationProvider.getApplicationContext<EinkPomodoroApp>()
+    private val container: AppContainer = app.container
     private val controller = RefreshController { true }
 
     private fun str(id: Int) = rule.activity.getString(id)
@@ -120,29 +125,26 @@ class ScreensPanelTest {
         rule.waitForIdle()
     }
 
-    private fun clickText(id: Int) {
-        rule.pageTo(str(id)).performClick()
-        advance(100)
-    }
-
     private fun assertTitle(id: Int) {
         rule.onNodeWithTag(SCREEN_TITLE_TAG).assertTextEquals(str(id))
     }
 
+    /**
+     * Opens [route] from the timer through the panel and waits for its title, so a screen that
+     * never shows fails here, by name (the load flake tracked on MVP-64).
+     */
     private fun openScreen(route: String) {
-        when (route) {
-            Routes.STATS -> clickText(R.string.nav_open_stats)
-            Routes.LABELS -> clickText(R.string.nav_open_labels)
-            Routes.SETTINGS -> {
-                clickText(R.string.nav_open_settings)
-                // Settings loads its values before it shows page 1; wait for it.
-                rule.waitUntil(5_000) { placed(page1Heading()) }
-            }
+        rule.openThroughPanel(route)
+        advance(100)
+        if (route == Routes.SETTINGS) {
+            // Settings loads its values before it shows page 1; wait for it.
+            rule.waitUntil(5_000) { placed(page1Heading()) }
         }
     }
 
+    /** Swipes right to left from a little inside the right edge, as users do with gesture navigation. */
     private fun swipeShellLeft() {
-        rule.onNodeWithTag(APP_SHELL_TAG).performTouchInput { swipeLeft() }
+        rule.swipePanelOpen()
         advance(500)
     }
 
@@ -302,7 +304,7 @@ class ScreensPanelTest {
     }
 
     @Test
-    fun panelNavigationKeepsTheBackStackOfTheTimerRows() {
+    fun panelNavigationKeepsTheBackStack() {
         show()
         swipeShellLeft()
         tapRow(Routes.STATS)
@@ -418,13 +420,64 @@ class ScreensPanelTest {
     @Test
     fun swipeStartingOnAControlDoesNotClickIt() {
         show()
-        rule.pageTo(str(R.string.nav_open_stats)).performTouchInput { swipeLeft() }
+        val start = hasText(str(R.string.timer_start))
+        rule.waitUntil(5_000) { rule.onAllNodes(start).fetchSemanticsNodes().isNotEmpty() }
+        shadowOf(app).clearStartedServices()
+        // Start, the timer's main control, sits centered at the bottom: swipe from its middle.
+        rule.onNode(start).performTouchInput { swipe(center, Offset(center.x - 140.dp.toPx(), center.y)) }
         advance(500)
         assertPanelShown()
         rule.onNodeWithTag(screensPanelRowTag(Routes.TIMER)).assertIsSelected()
         pressBack()
         assertPanelGone()
         assertTitle(R.string.nav_title_timer)
+        assertNull(shadowOf(app).nextStartedService)
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+    }
+
+    @Test
+    fun swipeStartingInsideTheScreenOpensThePanel() {
+        // With gesture navigation a swipe from the right edge itself is the system Back, so the
+        // panel swipe must work when it starts inside the screen: a little in from the edge, or
+        // in the middle of the timer's empty space.
+        show()
+        rule.swipePanelOpen()
+        advance(500)
+        assertPanelShown()
+        pressBack()
+        assertPanelGone()
+        rule.onNodeWithTag(APP_SHELL_TAG).performTouchInput {
+            swipe(center, Offset(center.x - 120.dp.toPx(), center.y))
+        }
+        advance(500)
+        assertPanelShown()
+    }
+
+    /** Runs the "Go to" accessibility action of the node tagged [tag], as TalkBack's actions menu does. */
+    private fun performGoToAction(tag: String) {
+        val label = str(R.string.nav_panel_title)
+        val action = rule.onNodeWithTag(tag).fetchSemanticsNode().config
+            .getOrNull(SemanticsActions.CustomActions)
+            ?.singleOrNull { it.label == label }
+        assertNotNull("no $label action on $tag", action)
+        rule.runOnIdle { assertTrue(action!!.action()) }
+        advance(500)
+    }
+
+    @Test
+    fun talkBackOpensThePanelWithTheTimerAccessibilityAction() {
+        // TalkBack can't swipe the panel open: the timer's title and clock offer a "Go to" action.
+        show()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag(TIMER_DIGITS_TAG).fetchSemanticsNodes().isNotEmpty() }
+        performGoToAction(TIMER_DIGITS_TAG)
+        assertPanelFor(Routes.TIMER, checkUnderline = false)
+        pressBack()
+        assertPanelGone()
+        performGoToAction(SCREEN_TITLE_TAG)
+        assertPanelFor(Routes.TIMER, checkUnderline = false)
+        tapRow(Routes.STATS)
+        assertTitle(R.string.nav_title_stats)
+        assertPanelGone()
     }
 
     @Test
@@ -575,6 +628,47 @@ class ScreensPanelTest {
         assertTrue(pressVolumeDown(router))
         advance(500)
         assertFalse(placed(page1Heading()))
+    }
+
+    private fun pressKeyAndSettle(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        advance(500)
+    }
+
+    @Test
+    fun menuKeyOpensAndClosesThePanelForKeyboardUsers() {
+        // A keyboard or D-pad user can't swipe, and the timer has no screen rows to focus.
+        show(keyboardMode = true)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag(TIMER_DIGITS_TAG).fetchSemanticsNodes().isNotEmpty() }
+        // The first key moves focus onto the timer's controls.
+        pressKeyAndSettle(Key.Tab)
+        pressKeyAndSettle(Key.Menu)
+        assertPanelFor(Routes.TIMER, checkUnderline = false)
+        // Opening the panel cleared focus; Menu still closes it.
+        pressKeyAndSettle(Key.Menu)
+        assertPanelGone()
+        assertTitle(R.string.nav_title_timer)
+        pressKeyAndSettle(Key.Menu)
+        assertPanelShown()
+        // The D-pad then reaches a row, and Enter opens its screen.
+        val statsRow = hasTestTag(screensPanelRowTag(Routes.STATS))
+        repeat(6) {
+            if (rule.onAllNodes(statsRow and isFocused()).fetchSemanticsNodes().isNotEmpty()) return@repeat
+            pressKeyAndSettle(Key.DirectionDown)
+        }
+        rule.onNode(statsRow).assert(isFocused())
+        pressKeyAndSettle(Key.Enter)
+        assertPanelGone()
+        assertTitle(R.string.nav_title_stats)
+    }
+
+    @Test
+    fun menuKeyDoesNothingOnOnboarding() {
+        show(Settings(onboardingDone = false), keyboardMode = true)
+        pressKeyAndSettle(Key.Tab)
+        pressKeyAndSettle(Key.Menu)
+        assertPanelGone()
+        assertTitle(R.string.nav_title_onboarding)
     }
 
     @Test
