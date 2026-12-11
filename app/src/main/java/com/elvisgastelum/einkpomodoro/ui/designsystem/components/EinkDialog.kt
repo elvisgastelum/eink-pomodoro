@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
@@ -62,6 +63,7 @@ fun EinkDialog(
     content: (@Composable () -> Unit)? = null,
 ) {
     EinkDialogFrame(onDismissRequest = onDismissRequest, title = title, modifier = modifier) {
+        EinkDialogTitle(title)
         content?.invoke()
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(EinkSpacing.md),
@@ -74,7 +76,7 @@ fun EinkDialog(
 }
 
 /**
- * One action of an [EinkActionDialog]: a row reading [label] that runs [onClick]. When set,
+ * One action of an [EinkActionDialog]: a button reading [label] that runs [onClick]. When set,
  * [contentDescription] replaces [label] for screen readers, for example to name what it acts on.
  */
 class EinkDialogAction(
@@ -84,13 +86,17 @@ class EinkDialogAction(
 )
 
 /**
- * Bordered modal dialog that offers [actions] as full-width [EinkListRow]s under its [title] and one
- * [EinkButtonStyle.Plain] [dismissText] button that closes it, for more choices than [EinkDialog]'s
- * dismiss / confirm pair.
+ * Bordered modal dialog that offers [actions] under its [title] and one [dismissText] button that
+ * closes it, for more choices than [EinkDialog]'s dismiss / confirm pair. The actions and the
+ * dismiss button are all [EinkButtonStyle.Plain] [EinkButton]s, as wide as their text: none of
+ * the actions is the dialog's main one.
  * An action does not close the dialog by itself; its [EinkDialogAction.onClick] decides.
  *
- * The window, the lack of motion, text wrapping and the volume keys work as in [EinkDialog]. The
- * actions are not paged, so keep them few.
+ * The title and the actions sit in an [EinkPagedLayout], so when they don't fit the window (a long
+ * title at a large font, say) they flow onto pages that the volume keys and the page rail turn,
+ * while the dismiss button stays under the pages. A title taller than a whole page is clipped on a
+ * page of its own and the actions follow on the next. When everything fits, the dialog is only as
+ * tall as its content. The window and the lack of motion work as in [EinkDialog].
  */
 @Composable
 fun EinkActionDialog(
@@ -101,31 +107,54 @@ fun EinkActionDialog(
     dismissText: String = stringResource(R.string.designsystem_dialog_dismiss),
 ) {
     EinkDialogFrame(onDismissRequest = onDismissRequest, title = title, modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(EinkSpacing.sm)) {
-            actions.forEach { action ->
-                val description = action.contentDescription
-                EinkListRow(
-                    title = action.label,
-                    onClick = action.onClick,
-                    modifier = if (description != null) {
-                        Modifier.semantics { contentDescription = description }
-                    } else {
-                        Modifier
-                    },
-                )
+        EinkPagedLayout(
+            // Not filled: a body that fits one page keeps the dialog as short as its content.
+            modifier = Modifier.weight(1f, fill = false),
+            rowSpacing = EinkSpacing.sm,
+        ) {
+            section {
+                row {
+                    // The title keeps the frame's larger gap above the first action.
+                    EinkDialogTitle(title, Modifier.padding(bottom = EinkSpacing.lg - EinkSpacing.sm))
+                }
+                rows(actions) { action ->
+                    val description = action.contentDescription
+                    EinkButton(
+                        text = action.label,
+                        onClick = action.onClick,
+                        modifier = if (description != null) {
+                            Modifier.semantics { contentDescription = description }
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
             }
         }
         EinkButton(text = dismissText, onClick = onDismissRequest, style = EinkButtonStyle.Plain)
     }
 }
 
-/** The dialog window and its bordered surface: the heading [title] over [body]. See [EinkDialog]. */
+/** The heading [title] of a dialog. */
+@Composable
+private fun EinkDialogTitle(title: String, modifier: Modifier = Modifier) {
+    BasicText(
+        text = title,
+        modifier = modifier.semantics { heading() },
+        style = EinkTheme.typography.title.copy(color = EinkTheme.colors.content),
+    )
+}
+
+/**
+ * The dialog window and its bordered surface, whose [body] lays out its children, the title
+ * included, [EinkSpacing.lg] apart. See [EinkDialog].
+ */
 @Composable
 private fun EinkDialogFrame(
     onDismissRequest: () -> Unit,
     title: String,
     modifier: Modifier,
-    body: @Composable () -> Unit,
+    body: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -141,14 +170,8 @@ private fun EinkDialogFrame(
                     .border(EinkBorder.thin, EinkTheme.colors.border)
                     .padding(EinkSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(EinkSpacing.lg),
-            ) {
-                BasicText(
-                    text = title,
-                    modifier = Modifier.semantics { heading() },
-                    style = EinkTheme.typography.title.copy(color = EinkTheme.colors.content),
-                )
-                body()
-            }
+                content = body,
+            )
         }
     }
 }

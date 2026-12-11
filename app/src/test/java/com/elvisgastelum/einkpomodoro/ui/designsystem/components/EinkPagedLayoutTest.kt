@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -579,5 +581,59 @@ class EinkPagedLayoutTest {
                 it.message?.contains("Modifier.weight(1f)") == true
             })
         }
+    }
+
+    // Loose height (MVP-75): a dialog can wrap a paged layout that fits one page.
+
+    /** Shows [rowCount] 100 dp rows 10 dp apart under a loose height of at most 400 dp. */
+    private fun setUnderLooseHeight(state: EinkPagedState, rowCount: Int) {
+        rule.setContent {
+            EinkTheme {
+                // A Box hands its child a zero minimum height.
+                Box {
+                    EinkPagedLayout(
+                        modifier = Modifier.width(320.dp).heightIn(max = 400.dp).testTag(layoutTag),
+                        state = state,
+                        rowSpacing = 10.dp,
+                    ) {
+                        section("a") { fixedRows("r", rowCount) }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun onePageUnderALooseHeightIsOnlyAsTallAsItsRows() {
+        val state = EinkPagedState()
+        setUnderLooseHeight(state, rowCount = 3)
+        assertEquals(1, state.pageCount)
+        rule.onNodeWithTag(layoutTag).assertHeightIsEqualTo(320.dp)
+    }
+
+    @Test
+    fun twoOrMorePagesUnderALooseHeightTakeTheWholeHeight() {
+        val state = EinkPagedState()
+        setUnderLooseHeight(state, rowCount = 12)
+        assertTrue(state.pageCount >= 2)
+        rule.onNodeWithTag(layoutTag).assertHeightIsEqualTo(400.dp)
+    }
+
+    @Test
+    fun onePageUnderAFixedHeightStillTakesTheWholeHeight() {
+        val state = EinkPagedState()
+        rule.setContent {
+            EinkTheme {
+                Box {
+                    EinkPagedLayout(Modifier.size(320.dp, 400.dp).testTag(layoutTag), state) {
+                        section("a") { fixedRows("r", 2) }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(1, state.pageCount)
+        rule.onNodeWithTag(layoutTag).assertHeightIsEqualTo(400.dp)
     }
 }
