@@ -42,6 +42,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRow
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRowStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayoutScope
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedScaffold
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkStepper
@@ -359,6 +360,7 @@ private fun EinkPagedLayoutScope.permissionsSection(
                     },
                 ),
                 onClick = { openSystemSettings(context, permissionStatus, permission, onOpenFailed) },
+                style = EinkListRowStyle.Plain,
             )
         }
     }
@@ -380,6 +382,7 @@ private fun EinkPagedLayoutScope.dataSection(dataRows: DataTransferRows) {
                 ),
                 enabled = busy == null,
                 onClick = dataRows.export,
+                style = EinkListRowStyle.Plain,
             )
         }
         row("import") {
@@ -395,6 +398,7 @@ private fun EinkPagedLayoutScope.dataSection(dataRows: DataTransferRows) {
                 ),
                 enabled = busy == null,
                 onClick = dataRows.import,
+                style = EinkListRowStyle.Plain,
             )
         }
     }

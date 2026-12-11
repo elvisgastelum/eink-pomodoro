@@ -27,6 +27,9 @@ import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.permissions.AppPermission
 import com.elvisgastelum.einkpomodoro.permissions.PermissionState
 import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainDisabledLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -271,6 +274,20 @@ class SettingsPortabilityTest {
         transfer.gate!!.complete(Unit)
         waitForText(str(R.string.portability_export_success, 2, 5))
         assertEquals(1, transfer.exportCalls.size)
+    }
+
+    @Test
+    fun rowsArePlainAtRestAndGrayWithoutOutlineWhileBusy() {
+        transfer.gate = CompletableDeferred()
+        show()
+        assertPlainButtonLook(rule, rule.pageTo(row(R.string.portability_export_title)), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.pageTo(row(R.string.portability_import_title)), EinkColors.Light)
+        exportClick()
+        waitForText(str(R.string.portability_exporting))
+        assertPlainDisabledLook(rule, rule.pageTo(row(R.string.portability_export_title)), EinkColors.Light)
+        assertPlainDisabledLook(rule, rule.pageTo(row(R.string.portability_import_title)), EinkColors.Light)
+        transfer.gate!!.complete(Unit)
+        waitForText(str(R.string.portability_export_success, 2, 5))
     }
 
     @Test
