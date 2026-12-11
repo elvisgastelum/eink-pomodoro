@@ -524,6 +524,10 @@ class LabelsScreenTest {
                 rule.waitForIdle()
                 rule.onNodeWithText(str(R.string.labels_error_write)).assertIsDisplayed()
             }
+            // At 2x the banner message alone nearly fills a 300dp page, so Dismiss may sit below it
+            // while the keyboard is open; closing the keyboard brings it into view.
+            height = 568.dp
+            rule.waitForIdle()
             rule.onNodeWithText(str(R.string.labels_dismiss)).assertIsDisplayed().performClick()
             waitForText(R.string.labels_error_write, present = false)
         }
@@ -608,10 +612,12 @@ class LabelsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
     fun longLabelNameWrapsInsteadOfTruncating() {
         val name = "Quarterly planning and review with the whole product team"
         seed(name)
-        showInBox { 470.dp }
+        // A 360x640dp phone with the keyboard closed.
+        showInBox { 568.dp }
         waitForNode(rowOf(name))
         val layout = textLayoutOf(name)
         assertTrue("the name wraps onto more lines", layout.lineCount > 1)
