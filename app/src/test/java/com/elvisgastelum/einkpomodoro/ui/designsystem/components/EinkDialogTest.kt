@@ -2,9 +2,20 @@ package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.KeyEvent
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
@@ -16,10 +27,12 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -140,6 +153,106 @@ class EinkDialogTest {
     fun defaultDismissTextIsCancelInEnglish() {
         show()
         rule.onNode(hasButtonRole("Cancel")).assertExists()
+    }
+
+    private fun EinkPageSectionScope.fixedRows(prefix: String, count: Int) {
+        rows((0 until count).toList(), key = { it }) { i ->
+            Box(Modifier.fillMaxWidth().height(100.dp).testTag("$prefix$i")) {
+                BasicText("$prefix$i", style = EinkTheme.typography.body)
+            }
+        }
+    }
+
+    /** Shows a paged screen and, while [open] holds, a dialog with a paged list or plain text. */
+    private fun showScreenAndDialog(
+        router: EinkPageKeyRouter,
+        screenState: EinkPagedState,
+        listState: EinkPagedState,
+        open: MutableState<Boolean>,
+        pagedList: Boolean,
+    ) {
+        rule.setContent {
+            EinkTheme {
+                CompositionLocalProvider(LocalEinkPageKeyRouter provides router) {
+                    EinkPagedLayout(Modifier.size(320.dp, 480.dp), screenState) {
+                        section("s") { fixedRows("s", 12) }
+                    }
+                    if (open.value) {
+                        EinkDialog(
+                            onDismissRequest = { open.value = false },
+                            title = "Pick",
+                            confirmText = "OK",
+                            onConfirm = {},
+                        ) {
+                            if (pagedList) {
+                                EinkPagedLayout(Modifier.fillMaxWidth().height(300.dp), listState) {
+                                    section("d") { fixedRows("d", 12) }
+                                }
+                            } else {
+                                BasicText("Body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun volumeKeysPageTheDialogListAndNeverTheScreenBehind() {
+        val router = EinkPageKeyRouter()
+        val screenState = EinkPagedState()
+        val listState = EinkPagedState()
+        val open = mutableStateOf(true)
+        showScreenAndDialog(router, screenState, listState, open, pagedList = true)
+        assertTrue(listState.pageCount >= 2)
+        assertTrue(screenState.pageCount >= 2)
+
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertEquals(1, listState.currentPage)
+        assertEquals(0, screenState.currentPage)
+
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(0, listState.currentPage)
+        assertEquals(0, screenState.currentPage)
+
+        open.value = false
+        rule.waitForIdle()
+        rule.onNode(isDialog()).assertDoesNotExist()
+        // Closing the dialog gives the keys back to the screen, as MainActivity forwards them.
+        var consumed = false
+        rule.runOnUiThread {
+            consumed = router.onKeyDown(
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN),
+            )
+            router.onKeyUp(KeyEvent.KEYCODE_VOLUME_DOWN)
+        }
+        rule.waitForIdle()
+        assertTrue(consumed)
+        assertEquals(1, screenState.currentPage)
+    }
+
+    @Test
+    fun volumeKeysStillChangeTheVolumeInADialogWithoutAPagedList() {
+        val router = EinkPageKeyRouter()
+        val screenState = EinkPagedState()
+        showScreenAndDialog(router, screenState, EinkPagedState(), mutableStateOf(true), pagedList = false)
+        // Not consumed means the dialog window changes the volume, as before.
+        assertFalse(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertFalse(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(0, screenState.currentPage)
+    }
+
+    @Test
+    fun otherKeysStillReachTheDialogWithAPagedList() {
+        val open = mutableStateOf(true)
+        showScreenAndDialog(EinkPageKeyRouter(), EinkPagedState(), EinkPagedState(), open, pagedList = true)
+        // Escape dismisses the dialog as before: the page keys listener passes every other key on.
+        assertTrue(rule.pressKeyInDialog(KeyEvent.KEYCODE_ESCAPE))
+        assertFalse(open.value)
+        rule.onNode(isDialog()).assertDoesNotExist()
     }
 }
 
