@@ -28,9 +28,10 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * color (square dots spaced [EinkBorder.dotGap] apart), following [shape], regardless of focus.
  *
  * Focus is drawn here and not through indication, because the e-ink theme provides a no-op
- * indication. Components that share this modifier (toggle, list row, stepper, choice group, text
- * field and monogram) look identical on focus everywhere, and a plain [EinkButton] draws the same
- * thick ring while focused.
+ * indication. Components that share this modifier (toggle, outlined list row, choice group, text
+ * field and monogram) look identical on focus everywhere. Plain actions without an outline (a plain
+ * [EinkButton], a plain [EinkListRow] and the stepper's − and +) draw the same thick ring while
+ * focused.
  */
 fun Modifier.einkBorder(
     interactionSource: InteractionSource,

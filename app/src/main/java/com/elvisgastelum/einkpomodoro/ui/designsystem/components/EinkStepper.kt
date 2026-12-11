@@ -1,7 +1,6 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +33,10 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
  * Integer stepper: a wrapping [label] above a row of decrease button, current value and increase
  * button. Values are clamped to [range] (a [value] outside it is pulled in on the next step; [step]
  * must be positive and [range] must not be empty); a button is disabled once it reaches its bound.
- * The value is a polite live region so assistive tech announces changes. Buttons share [einkBorder]
- * focus.
- * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
+ * The value is a polite live region so assistive tech announces changes. The buttons are plain
+ * actions with no outline (see [einkButtonSurface]): keyboard focus draws the thick ring of a plain
+ * [EinkButton], and each is at least the 48 dp touch target.
+ * When disabled, text turns gray ([EinkColors.disabled]).
  */
 @Composable
 fun EinkStepper(
@@ -108,8 +108,7 @@ private fun StepButton(
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = EinkSize.minTouchTarget, minHeight = EinkSize.minTouchTarget)
-            .background(EinkTheme.colors.background)
-            .einkBorder(interactionSource, enabled = enabled)
+            .einkButtonSurface(EinkButtonStyle.Plain, interactionSource, enabled)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
@@ -37,6 +38,7 @@ import com.elvisgastelum.einkpomodoro.permissions.PermissionState
 import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.ringIsNode
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertWidthFollowsText
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -299,6 +301,37 @@ class SettingsScreenTest {
         rule.pageTo(hasText(str(R.string.settings_theme_dark))).performClick()
         rule.waitForIdle()
         assertEquals(listOf<Pair<String, Any>>("theme" to ThemeMode.Dark), store.calls)
+    }
+
+    @Test
+    fun actionRowsAndStepperButtonsArePlainWhileTogglesKeepTheirOutline() {
+        show()
+        assertPlainButtonLook(
+            rule,
+            rule.pageTo(row(R.string.settings_permission_notifications)),
+            EinkColors.Light,
+        )
+        assertPlainButtonLook(
+            rule,
+            rule.pageTo(stepper(R.string.settings_work_label)),
+            EinkColors.Light,
+        )
+        assertTrue(
+            ringIsNode(
+                rule,
+                rule.pageTo(toggle(R.string.settings_auto_start)),
+                1.dp,
+                EinkColors.Light.border,
+            ),
+        )
+        assertTrue(
+            ringIsNode(
+                rule,
+                rule.pageTo(choice(R.string.settings_theme_dark)),
+                1.dp,
+                EinkColors.Light.border,
+            ),
+        )
     }
 
     @Test
