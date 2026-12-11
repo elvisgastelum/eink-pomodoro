@@ -463,7 +463,9 @@ class LabelsScreenTest {
                 rule.waitForIdle()
                 assertTrue(isPlaced(hasContentDescription(str(R.string.labels_archive_cd, "Charlie"))))
                 add("Work")
-                waitForText(R.string.labels_error_write, present = true)
+                // The banner from the first pass is still composed off screen, so wait until the
+                // jump has placed it on the page shown.
+                rule.waitUntil(5_000) { isPlaced(hasText(str(R.string.labels_error_write))) }
                 rule.waitForIdle()
                 rule.onNodeWithText(str(R.string.labels_error_write)).assertIsDisplayed()
             }
