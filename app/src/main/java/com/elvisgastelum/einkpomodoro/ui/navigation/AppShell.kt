@@ -6,21 +6,28 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
 import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.LocalEinkPageKeyRouter
 import com.elvisgastelum.einkpomodoro.ui.designsystem.layout.SafeAreaInsets
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
@@ -73,6 +80,12 @@ fun AppShell(container: AppContainer) {
  * part of the keyboard above the navigation bar. Dialogs are separate windows that keep the
  * platform's default fit inside the system bars and cutout.
  *
+ * On the screens in [SCREENS_PANEL_ROUTES] a right-to-left swipe opens the [ScreensPanel] over the
+ * screen, inside the same padding; Back or a left-to-right swipe closes it. The screen stays
+ * composed underneath, hidden from accessibility, keyboard focus and the volume keys, so closing
+ * returns to the same page. Moving to another screen through the panel or a double tap closes it.
+ * Onboarding has no panel.
+ *
  * @param refreshController the app-wide flash controller; tests pass their own.
  */
 @Composable
@@ -86,6 +99,15 @@ fun AppShellContent(
         KeepScreenOnEffect(keepScreenOn)
         val navigator = rememberAppNavigator(startRouteFor(settings))
         BackHandler(enabled = navigator.canGoBack) { navigator.back() }
+        val panelOpen = rememberSaveable { mutableStateOf(false) }
+        val panelAllowed = navigator.current in SCREENS_PANEL_ROUTES
+        val showPanel = panelOpen.value && panelAllowed
+        // Registered after the navigator's handler, so Back closes the open panel first.
+        BackHandler(enabled = showPanel) { panelOpen.value = false }
+        val goTo: (String) -> Unit = { route ->
+            panelOpen.value = false
+            navigator.navigate(route)
+        }
         val timerShortcuts = remember { TimerShortcuts() }
         // The single app-wide flash host; screens request flashes through LocalRefreshController.
         FullRefreshFlash(refreshController, Modifier.fillMaxSize()) {
@@ -94,7 +116,7 @@ fun AppShellContent(
                     onDoubleTap = doubleTapHandler(
                         settings.doubleTapAction,
                         navigator.current,
-                        navigator::navigate,
+                        goTo,
                         { refreshController.request() },
                         timerShortcuts,
                     ),
@@ -102,14 +124,41 @@ fun AppShellContent(
                         .fillMaxSize()
                         .background(EinkTheme.colors.background)
                         .testTag(APP_SHELL_TAG)
-                        .windowInsetsPadding(SafeAreaInsets),
+                        .windowInsetsPadding(SafeAreaInsets)
+                        .then(if (panelAllowed) Modifier.screensPanelSwipe(panelOpen) else Modifier),
                 ) {
-                    when (navigator.current) {
-                        Routes.TIMER -> TimerScreen(container, navigator::navigate)
-                        Routes.ONBOARDING -> OnboardingScreen(container, navigator::navigate)
-                        Routes.SETTINGS -> SettingsScreen(container, navigator::navigate)
-                        Routes.LABELS -> LabelsScreen(container, navigator::navigate)
-                        Routes.STATS -> StatsScreen(container, navigator::navigate)
+                    // Under the open panel the screen is hidden from accessibility, focus can't
+                    // enter it, and it gets no volume keys; it registers again, as the newest
+                    // pager, when the panel closes.
+                    val underPanel = if (showPanel) {
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .focusProperties { onEnter = { cancelFocusChange() } }
+                            .focusGroup()
+                    } else {
+                        Modifier
+                    }
+                    val pageKeyRouter = LocalEinkPageKeyRouter.current
+                    Box(Modifier.fillMaxSize().then(underPanel)) {
+                        CompositionLocalProvider(
+                            LocalEinkPageKeyRouter provides if (showPanel) null else pageKeyRouter,
+                        ) {
+                            when (navigator.current) {
+                                Routes.TIMER -> TimerScreen(container, navigator::navigate)
+                                Routes.ONBOARDING -> OnboardingScreen(container, navigator::navigate)
+                                Routes.SETTINGS -> SettingsScreen(container, navigator::navigate)
+                                Routes.LABELS -> LabelsScreen(container, navigator::navigate)
+                                Routes.STATS -> StatsScreen(container, navigator::navigate)
+                            }
+                        }
+                    }
+                    if (showPanel) {
+                        ScreensPanel(
+                            current = navigator.current,
+                            onGoTo = { route ->
+                                if (route == navigator.current) panelOpen.value = false else goTo(route)
+                            },
+                        )
                     }
                 }
             }

@@ -15,5 +15,6 @@
     <string name="settings_double_tap_open_settings">Open Settings</string>
     <string name="settings_double_tap_off">Off</string>
     <string name="timer_home_battery">%1$d%%</string>
+    <string name="nav_panel_title">Go to</string>
     <string name="labels_actions_cd">%1$s, open actions</string>
 </resources>

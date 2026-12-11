@@ -20,7 +20,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -162,6 +165,21 @@ class AppShellSafeAreaTest {
             assertContentInsideSafeArea(screen)
             open(R.string.nav_back_to_timer)
         }
+    }
+
+    @Test
+    fun screensPanelSitsInsideSystemBarsAndCutout() {
+        show(Settings(onboardingDone = true))
+        dispatch(systemInsets())
+        // Start inside the safe area, left of the nav and status bars, and travel well past the swipe distance.
+        rule.onNodeWithTag(APP_SHELL_TAG).performTouchInput {
+            val start = Offset(width - 60.dp.toPx(), center.y)
+            swipe(start, Offset(start.x - 240.dp.toPx(), start.y))
+        }
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.onNodeWithTag(SCREENS_PANEL_TAG).assertIsDisplayed()
+        assertContentInsideSafeArea("screens panel")
     }
 
     /** Waits for a placed node matching [matcher]; labels load from Room off the compose clock. */
