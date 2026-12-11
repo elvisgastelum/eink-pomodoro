@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
 import com.elvisgastelum.einkpomodoro.data.settings.Settings
@@ -62,6 +67,14 @@ private class FakeNotificationStatus(initial: PermissionState) : PermissionStatu
     override fun isApplicable(permission: AppPermission) = true
 }
 
+private class TestLifecycleOwner : LifecycleOwner {
+    private val registry = LifecycleRegistry.createUnsafe(this)
+    override val lifecycle: Lifecycle get() = registry
+    fun moveTo(state: Lifecycle.State) {
+        registry.currentState = state
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -80,28 +93,31 @@ class TimerNotificationsBannerTest {
         status: PermissionStatus?,
         fontScale: Float? = null,
         box: Pair<Dp, Dp>? = null,
+        owner: LifecycleOwner? = null,
     ) {
         rule.setContent {
-            EinkTheme {
-                val screen = @Composable {
-                    TimerScreen(
-                        timerState = timer,
-                        settings = flowOf(Settings()),
-                        clock = clock,
-                        onCommand = { commands += it },
-                        refreshController = RefreshController { false },
-                        onStart = { started += it },
-                        permissionStatus = status,
-                    )
-                }
-                val sized = @Composable {
-                    if (box != null) {
-                        Box(Modifier.requiredSize(box.first, box.second)) { screen() }
-                    } else {
-                        screen()
+            CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
+                EinkTheme {
+                    val screen = @Composable {
+                        TimerScreen(
+                            timerState = timer,
+                            settings = flowOf(Settings()),
+                            clock = clock,
+                            onCommand = { commands += it },
+                            refreshController = RefreshController { false },
+                            onStart = { started += it },
+                            permissionStatus = status,
+                        )
                     }
+                    val sized = @Composable {
+                        if (box != null) {
+                            Box(Modifier.requiredSize(box.first, box.second)) { screen() }
+                        } else {
+                            screen()
+                        }
+                    }
+                    if (fontScale != null) WithFontScale(fontScale, sized) else sized()
                 }
-                if (fontScale != null) WithFontScale(fontScale, sized) else sized()
             }
         }
         rule.waitForIdle()
@@ -124,19 +140,19 @@ class TimerNotificationsBannerTest {
     fun deniedShowsTheBanner() {
         show(FakeNotificationStatus(PermissionState.DENIED))
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
-        rule.onNodeWithText("Notifications are off, so you won't be alerted when a session ends.")
+        rule.onNodeWithText("Notifications are off: no alert when a session ends.")
             .assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
     fun bannerStaysVisibleOnEveryPage() {
-        // In its last minute the home has one more row. In a 320 x 496 dp box the banner and its
-        // gap (184 dp) take at most half of the 376 dp the padding and the 88 dp footer leave, so
+        // In its last minute the home has one more row. In a 320 x 464 dp box the banner and its
+        // gap (152 dp) take at most half of the 344 dp the padding and the 88 dp footer leave, so
         // it sits fixed above the pages; the 192 dp pages can't hold the title, the clock, "Last
         // minute" and the meta line, so the home takes two pages.
         timer.value = running(remainingMs = 30_000L)
-        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 496.dp)
+        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 464.dp)
         val pager = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         pager.assertExists()
         pager.performSemanticsAction(SemanticsActions.PageDown)
@@ -154,9 +170,9 @@ class TimerNotificationsBannerTest {
     @Config(qualifiers = "w320dp-h640dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun bannerJoinsThePagesWhenItWouldCrowdThem() {
-        // At 2x the banner (474 dp) fits a whole 568 dp page, but not the 393 dp a fixed footer
-        // (175 dp) would leave, so the controls page too rather than clip it.
-        show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 600.dp)
+        // At 2x the banner and its gap (390 dp) fit a whole 508 dp page, but not the 333 dp a fixed
+        // footer (175 dp) would leave, so the controls page too rather than clip it.
+        show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 540.dp)
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
         // The controls are not fixed below the banner's page: they joined the pages.
         listOf("Reset", "Start", "Skip").forEach {
@@ -182,12 +198,12 @@ class TimerNotificationsBannerTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun everythingStaysReachableWhenTheBannerIsTallerThanAPage() {
-        // At 2x on the default 320 x 470 dp window the banner (474 dp) is taller than any page, so
-        // its own page clips it, as it already did before the controls moved to the footer. The
-        // footer still joins the pages, and paging still reaches every row after the tall one.
+    fun bannerFitsOnePageAtDoubleFont() {
+        // At 2x on the default 320 x 470 dp window the pages are 438 dp tall and the banner with its
+        // gap is 390 dp, so its page holds all of it. The footer still joins the pages, and paging
+        // still reaches every row after the banner.
         show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 470.dp)
-        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        assertBannerFitsItsPage("Open settings")
         listOf("Reset", "Start", "Skip").forEach {
             assertFalse("$it is fixed", rule.onNodeWithText(it).fetchSemanticsNode().layoutInfo.isPlaced)
         }
@@ -197,6 +213,31 @@ class TimerNotificationsBannerTest {
             rule.pageTo(it).assertIsDisplayed()
         }
         rule.pageTo(hasTestTag("timer_notifications_banner")).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "es")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bannerFitsOnePageAtDoubleFontInSpanish() {
+        show(FakeNotificationStatus(PermissionState.DENIED), fontScale = 2f, box = 320.dp to 470.dp)
+        rule.onNodeWithText("Notificaciones desactivadas: sin aviso al terminar.").assertIsDisplayed()
+        assertBannerFitsItsPage("Abrir ajustes")
+    }
+
+    /**
+     * The banner and its [action] button end on the banner's page. Compares each node's unclipped
+     * bottom (position plus size) with the page's, because bounds in root are already clipped by
+     * the page and so could never show a cut-off button.
+     */
+    private fun assertBannerFitsItsPage(action: String) {
+        val page = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown)).fetchSemanticsNode()
+        val pageBottom = page.positionInRoot.y + page.size.height
+        val banner = rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed().fetchSemanticsNode()
+        val button = rule.onNodeWithText(action).assertIsDisplayed().fetchSemanticsNode()
+        listOf("the banner" to banner, action to button).forEach { (name, node) ->
+            val bottom = node.positionInRoot.y + node.size.height
+            assertTrue("$name ends at $bottom, past the page bottom $pageBottom", bottom <= pageBottom + 0.5f)
+        }
     }
 
     @Test
@@ -241,9 +282,33 @@ class TimerNotificationsBannerTest {
     }
 
     @Test
-    fun refreshesPermissionsOnResume() {
+    fun refreshesPermissionsOncePerResume() {
+        // The scaffold composes the notices more than once; the refresh must not run in each copy.
         val status = FakeNotificationStatus(PermissionState.DENIED)
-        show(status)
-        assertTrue(status.refreshCount >= 1)
+        val owner = TestLifecycleOwner().also { it.moveTo(Lifecycle.State.RESUMED) }
+        show(status, owner = owner)
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
+        assertEquals(1, status.refreshCount)
+
+        rule.runOnIdle {
+            owner.moveTo(Lifecycle.State.STARTED)
+            owner.moveTo(Lifecycle.State.RESUMED)
+        }
+        rule.waitForIdle()
+        assertEquals(2, status.refreshCount)
+    }
+
+    @Test
+    fun refreshesOnResumeWhileGrantedAndShowsTheBannerOnceDenied() {
+        // Returning from system settings can turn notifications off; the banner then appears.
+        val status = FakeNotificationStatus(PermissionState.GRANTED)
+        val owner = TestLifecycleOwner().also { it.moveTo(Lifecycle.State.RESUMED) }
+        show(status, owner = owner)
+        rule.onNodeWithTag("timer_notifications_banner").assertDoesNotExist()
+        assertEquals(1, status.refreshCount)
+
+        status.mutableStates.value = AppPermission.entries.associateWith { PermissionState.DENIED }
+        rule.waitForIdle()
+        rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
     }
 }
