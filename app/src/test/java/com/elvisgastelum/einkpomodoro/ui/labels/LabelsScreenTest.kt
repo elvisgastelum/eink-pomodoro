@@ -405,10 +405,13 @@ class LabelsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
     fun largeFontWithKeyboardKeepsFieldFocusedAndShowsEveryLabelRowWhole() {
         val names = listOf("Alpha", "Bravo", "Charlie")
         names.forEach { seed(it) }
-        var height by mutableStateOf(470.dp)
+        // A 360x640dp phone with the keyboard closed keeps 568dp (less its 24dp status bar and 48dp
+        // navigation bar).
+        var height by mutableStateOf(568.dp)
         showInBox(fontScale = 2f) { height }
         waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
         assertTrue("the title sits fixed above the field", titleIsAboveField())
@@ -445,6 +448,7 @@ class LabelsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
     fun largeFontWriteFailureShowsBannerFromAnyPage() {
         listOf("Alpha", "Bravo", "Charlie").forEach { seed(it) }
         var height by mutableStateOf(300.dp)
@@ -453,7 +457,7 @@ class LabelsScreenTest {
         val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         // With the keyboard open the header is already on the first page; with it closed the header
         // is fixed until the banner itself moves it there.
-        for ((keyboardHeight, headerFixed) in listOf(300.dp to false, 470.dp to true)) {
+        for ((keyboardHeight, headerFixed) in listOf(300.dp to false, 568.dp to true)) {
             height = keyboardHeight
             rule.waitForIdle()
             assertEquals(headerFixed, titleIsAboveField())
@@ -475,8 +479,10 @@ class LabelsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
     fun normalFontKeepsTitleAndBannerFixedAboveField() {
-        showInBox(repo(FailingDao(dao))) { 470.dp }
+        // A 360x640dp phone with the keyboard closed.
+        showInBox(repo(FailingDao(dao))) { 568.dp }
         assertTrue("the title sits fixed above the field", titleIsAboveField())
         add("Work")
         waitForText(R.string.labels_error_write, present = true)
