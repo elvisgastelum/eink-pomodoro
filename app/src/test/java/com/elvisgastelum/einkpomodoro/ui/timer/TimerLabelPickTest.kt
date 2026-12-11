@@ -319,6 +319,32 @@ class TimerLabelPickTest {
         assertFalse(rule.pressKeyInDialog(KeyEvent.KEYCODE_VOLUME_UP))
         inDialog("Alpha").assertIsDisplayed()
     }
+
+    @Test
+    // A phone-sized screen, so the whole pick fits one dialog page.
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp")
+    fun labelPickKeepsCreationOrder() {
+        val container = app.container
+        val activeFlow = container.labelDao.observeActive()
+        runBlocking {
+            container.labelDao.insert(LabelEntity(uuid = "uz", name = "Zeta", createdAt = 1L))
+            container.labelDao.insert(LabelEntity(uuid = "ua", name = "Alpha", createdAt = 2L))
+            container.labelDao.insert(LabelEntity(uuid = "um", name = "Mid", createdAt = 3L))
+        }
+        rule.setContent(content(labelFlow = activeFlow))
+        rule.waitForIdle()
+        clickStart()
+        val names = listOf("Zeta", "Alpha", "Mid")
+        rule.waitUntil(10_000) {
+            names.all { rule.onAllNodes(hasText(it) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        }
+        names.forEach { assertTrue("$it is on the first dialog page", placedInDialog(it)) }
+        val tops = names.map {
+            rule.onNode(hasText(it) and hasAnyAncestor(isDialog())).fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals("rows follow creation order, not name order", tops.sorted(), tops)
+        assertEquals(3, tops.toSet().size)
+    }
 }
 
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() =

@@ -14,4 +14,6 @@
     <string name="timer_home_battery">%1$d %%</string>
     <string name="nav_panel_title">Ir a</string>
     <string name="labels_actions_cd">%1$s, abrir acciones</string>
+    <string name="labels_letter_cd">Ir a las etiquetas que empiezan con %1$s</string>
+    <string name="labels_letter_other_cd">Ir a las etiquetas que empiezan con otro carácter</string>
 </resources>

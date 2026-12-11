@@ -46,6 +46,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButtonStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialogAction
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkLetterRailEntry
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkLetterRailWidth
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkMonogram
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedRailWidth
@@ -65,8 +67,9 @@ import kotlinx.coroutines.launch
  * The new-label field with Add always stays fixed on screen, and the screen shrinks with the
  * keyboard through `imePadding`. The title, back button and banner stay fixed above the field while
  * the list below them still fits a whole label row; otherwise (a large font with the keyboard open)
- * they join the first page. Active and archived labels are separate paged sections with one paged
- * row per label: its monogram and name, which open a dialog with the label's actions.
+ * they join the first page. Active and archived labels are separate paged sections, each A–Z
+ * ([sortedByName]), with one paged row per label: its monogram and name, which open a dialog with
+ * the label's actions. A letter rail beside the page rail jumps to the first active label of a letter.
  */
 @Composable
 internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Unit) {
@@ -140,8 +143,10 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
     fun simpleWrite(block: suspend () -> LabelWriteResult) =
         write(block) { if (it !is LabelWriteResult.WriteFailed) writeFailed = false }
 
-    val active = labels?.filter { !it.archived }
-    val archived = labels?.filter { it.archived }
+    // A–Z on this screen only: the label pick and the timer keep the repository's creation order.
+    val sorted = remember(labels) { labels?.let(::sortedByName) }
+    val active = sorted?.filter { !it.archived }
+    val archived = sorted?.filter { it.archived }
     val failures = failedWrites
 
     val title: @Composable () -> Unit = {
@@ -219,10 +224,10 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
         // The probes only measure: they are never placed and hidden from semantics.
         val headerHeight = subcompose("header_probe") { headerColumn(Modifier.clearAndSetSemantics { }) }
             .sumOf { it.measure(loose).height }
-        // A label row with a wide two-letter monogram and a one-line name, as wide as the list's
-        // rows: EinkPagedLayout keeps its rail's width beside them. A long name that wraps can still
-        // make a row taller.
-        val rowWidth = (width - EinkPagedRailWidth.roundToPx()).coerceAtLeast(0)
+        // A label row with a wide two-letter monogram and a one-line name, as narrow as the list's
+        // rows get: EinkPagedLayout keeps its rail's width beside them, and its letter rail's while
+        // that shows. A long name that wraps can still make a row taller.
+        val rowWidth = (width - EinkPagedRailWidth.roundToPx() - EinkLetterRailWidth.roundToPx()).coerceAtLeast(0)
         val rowHeight = subcompose("row_probe") {
             Box(Modifier.clearAndSetSemantics { }) { LabelRow(name = "Wm", onClick = {}) }
         }.sumOf { it.measure(Constraints(maxWidth = rowWidth)).height }
@@ -309,6 +314,10 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
  * The paged list: the [header] rows, when they joined the first page, then the active labels and,
  * when there are any, the archived ones. The label sections show only once [active] and [archived]
  * are loaded. Tapping a label's row calls [onOpen] with it.
+ *
+ * Both lists arrive in A–Z order. The letter rail beside the page rail holds one letter per letter
+ * an active label starts with ([labelLetter]) and jumps to the first such label; archived labels get
+ * no letters.
  */
 @Composable
 private fun LabelPages(
@@ -320,12 +329,25 @@ private fun LabelPages(
 ) {
     val activeHeading = stringResource(R.string.labels_active_heading)
     val archivedHeading = stringResource(R.string.labels_archived_heading)
+    val letters = firstLabelPerLetter(active.orEmpty()).map { (letter, label) ->
+        EinkLetterRailEntry(
+            text = letter,
+            contentDescription = if (letter == OTHER_LABELS_LETTER) {
+                stringResource(R.string.labels_letter_other_cd)
+            } else {
+                stringResource(R.string.labels_letter_cd, letter)
+            },
+            section = ACTIVE_SECTION,
+            row = activeRowKey(label),
+        )
+    }
     EinkPagedLayout(
         modifier = Modifier.fillMaxSize(),
         state = state,
         rowSpacing = EinkSpacing.md,
+        letters = letters,
     ) {
-        section("active") {
+        section(ACTIVE_SECTION) {
             // Keyed by position, so the first page keeps starting with the header's first row: a
             // banner that appears there takes that key, and the page stays on it.
             header.forEachIndexed { index, part -> row("header_$index") { part() } }
@@ -339,7 +361,7 @@ private fun LabelPages(
                     )
                 }
             }
-            rows(active, key = { "active_${it.id}" }) { label -> LabelRow(label.name) { onOpen(label) } }
+            rows(active, key = ::activeRowKey) { label -> LabelRow(label.name) { onOpen(label) } }
         }
         if (!archived.isNullOrEmpty()) {
             section("archived") {
@@ -349,6 +371,11 @@ private fun LabelPages(
         }
     }
 }
+
+private const val ACTIVE_SECTION = "active"
+
+/** Row key of an active label's row in [LabelPages], which its letter on the letter rail targets. */
+private fun activeRowKey(label: LabelEntity): Any = "active_${label.id}"
 
 /**
  * A label's row: its monogram next to its name in large list text. The whole row is one button that
