@@ -11,10 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -22,9 +24,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -171,8 +176,37 @@ class LabelsScreenTest {
     private fun titleIsAboveField(): Boolean =
         rule.onNodeWithTag("screen_title").getUnclippedBoundsInRoot().top < newField.getUnclippedBoundsInRoot().top
 
+    /** The single clickable row of the label [name]; tapping it opens the label's actions. */
+    private fun rowOf(name: String) = hasContentDescription(str(R.string.labels_actions_cd, name))
+
+    private fun inDialog(matcher: SemanticsMatcher) = matcher and hasAnyAncestor(isDialog())
+
+    private fun openActions(name: String) {
+        waitForNode(rowOf(name))
+        goToPageOf(rowOf(name))
+        rule.onNode(rowOf(name)).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun runAction(name: String, actionCd: Int) {
+        openActions(name)
+        rule.onNode(inDialog(hasContentDescription(str(actionCd, name)))).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun dialogCount() = rule.onAllNodes(isDialog()).fetchSemanticsNodes(atLeastOneRootRequired = false).size
+
+    private fun waitForNoDialog() = rule.waitUntil(5_000) { dialogCount() == 0 }
+
+    private fun textLayoutOf(name: String): androidx.compose.ui.text.TextLayoutResult {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onNode(hasText(name), useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single()
+    }
+
     /**
-     * Pages from the first page to the last: each label row shows whole (its Archive button inside
+     * Pages from the first page to the last: each label row shows whole (the row itself inside
      * the list) on a page, and the new-label field stays displayed and focused on every page. Page
      * steps use the list's page actions, since a short rail shows only a window of dots.
      */
@@ -180,16 +214,14 @@ class LabelsScreenTest {
         val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         repeat(names.size + 1) { list.performSemanticsAction(SemanticsActions.PageUp) }
         rule.waitForIdle()
-        val listBottom = list.getUnclippedBoundsInRoot().bottom
+        val listBounds = list.getUnclippedBoundsInRoot()
         val shown = mutableSetOf<String>()
         repeat(names.size + 1) {
             for (name in names) {
-                val archive = hasContentDescription(str(R.string.labels_archive_cd, name))
-                if (!isPlaced(archive)) continue
-                rule.onNodeWithText(name).assertIsDisplayed()
-                rule.onNodeWithContentDescription(str(R.string.labels_rename_cd, name)).assertIsDisplayed()
-                val archiveBottom = rule.onNode(archive).assertIsDisplayed().getUnclippedBoundsInRoot().bottom
-                assertTrue("$name's row shows whole", archiveBottom <= listBottom)
+                val row = rowOf(name)
+                if (!isPlaced(row)) continue
+                val bounds = rule.onNode(row).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("$name's row shows whole", bounds.top >= listBounds.top && bounds.bottom <= listBounds.bottom)
                 shown += name
             }
             newField.assertIsDisplayed().assertIsFocused()
@@ -207,9 +239,9 @@ class LabelsScreenTest {
     fun createShowsRowAndClearsField() {
         show()
         add("Work")
-        // The new-label field also shows "Work" until the write returns, so wait on the row's button.
+        // The new-label field also shows "Work" until the write returns, so wait on the row.
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithContentDescription(str(R.string.labels_archive_cd, "Work"))
+            rule.onAllNodesWithContentDescription(str(R.string.labels_actions_cd, "Work"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.waitUntil(5_000) { newField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text.isEmpty() }
@@ -253,43 +285,60 @@ class LabelsScreenTest {
     fun renameViaDialogChangesRow() {
         seed("Work")
         show()
-        waitForDescription(R.string.labels_rename_cd, "Work", present = true)
-        rule.onNodeWithContentDescription(str(R.string.labels_rename_cd, "Work")).performClick()
+        runAction("Work", R.string.labels_rename_cd)
         rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.labels_name)))
             .performTextReplacement("Study")
         rule.onNodeWithText(str(R.string.labels_save)).performClick()
         rule.waitForIdle()
         waitForText(R.string.labels_rename_title, present = false)
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithContentDescription(str(R.string.labels_archive_cd, "Study"))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForNode(rowOf("Study"))
+        waitForNoDialog()
         rule.onNodeWithText("Study").assertIsDisplayed()
         rule.onNodeWithText("Work").assertDoesNotExist()
         rule.onNodeWithText(str(R.string.labels_rename_title)).assertDoesNotExist()
+        assertTrue(rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
     fun archiveMovesToArchivedAndRestoreBringsItBack() {
         seed("Work")
         show()
-        waitForDescription(R.string.labels_archive_cd, "Work", present = true)
-        rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work")).performClick()
-        waitForDescription(R.string.labels_restore_cd, "Work", present = true)
+        runAction("Work", R.string.labels_archive_cd)
+        waitForText(R.string.labels_archived_heading, present = true)
         rule.onNodeWithText(str(R.string.labels_active_heading))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        goToPageOf(hasContentDescription(str(R.string.labels_restore_cd, "Work")))
+        goToPageOf(rowOf("Work"))
         rule.onNodeWithText(str(R.string.labels_archived_heading)).assertExists()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        rule.onNodeWithContentDescription(str(R.string.labels_restore_cd, "Work")).assertExists()
+        rule.onNode(rowOf("Work")).assertExists()
         assertEquals(0, runBlocking { dao.observeActive().first().size })
         assertEquals(1, runBlocking { dao.observeAll().first().size })
 
-        rule.onNodeWithContentDescription(str(R.string.labels_restore_cd, "Work")).performClick()
-        waitForDescription(R.string.labels_restore_cd, "Work", present = false)
+        // The archived row has no inline Restore button; Restore lives in the actions dialog.
+        assertEquals(0, rule.onAllNodes(hasText(str(R.string.labels_restore))).fetchSemanticsNodes().size)
+        openActions("Work")
+        rule.onNode(inDialog(hasText("Work") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)))
+            .assertExists()
+        rule.onNode(inDialog(hasContentDescription(str(R.string.labels_restore_cd, "Work")))).assertExists()
+        assertEquals(
+            0,
+            rule.onAllNodes(inDialog(hasContentDescription(str(R.string.labels_archive_cd, "Work"))))
+                .fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            0,
+            rule.onAllNodes(inDialog(hasContentDescription(str(R.string.labels_rename_cd, "Work"))))
+                .fetchSemanticsNodes().size,
+        )
+        rule.onNode(inDialog(hasContentDescription(str(R.string.labels_restore_cd, "Work")))).performClick()
+        rule.waitForIdle()
+        waitForText(R.string.labels_archived_heading, present = false)
         rule.onNodeWithText(str(R.string.labels_archived_heading)).assertDoesNotExist()
-        rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work")).assertExists()
         assertEquals(1, runBlocking { dao.observeActive().first().size })
+        waitForNode(rowOf("Work"))
+        waitForNoDialog()
+        rule.onNode(rowOf("Work")).assertExists()
+        assertEquals(0, dialogCount())
     }
 
     @Test
@@ -335,16 +384,15 @@ class LabelsScreenTest {
     }
 
     @Test
-    fun largeFontCreateAndArchivePagesToButton() {
+    fun largeFontCreateAndArchivePagesToRow() {
         show(fontScale = 2f)
         add("Work")
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithContentDescription(str(R.string.labels_archive_cd, "Work")).fetchSemanticsNodes().isNotEmpty()
-        }
-        goToPageOf(hasContentDescription(str(R.string.labels_archive_cd, "Work")))
-        rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work"))
-            .assertIsDisplayed()
-            .performClick()
+        waitForNode(rowOf("Work"))
+        goToPageOf(rowOf("Work"))
+        rule.onNode(rowOf("Work")).assertIsDisplayed()
+        rule.onNode(rowOf("Work")).performClick()
+        rule.waitForIdle()
+        rule.onNode(inDialog(hasContentDescription(str(R.string.labels_archive_cd, "Work")))).performClick()
         rule.waitForIdle()
         waitForText(R.string.labels_archived_heading, present = true)
         assertEquals(0, runBlocking { dao.observeActive().first().size })
@@ -365,7 +413,7 @@ class LabelsScreenTest {
         val names = listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")
         names.forEach { seed(it) }
         show()
-        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        waitForDescription(R.string.labels_actions_cd, "Alpha", present = true)
         rule.waitForIdle()
         rule.onNodeWithTag(EINK_PAGE_RAIL_TAG).assertExists()
         val before = names.filter { isPlaced(hasText(it)) }
@@ -413,7 +461,7 @@ class LabelsScreenTest {
         // navigation bar).
         var height by mutableStateOf(568.dp)
         showInBox(fontScale = 2f) { height }
-        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        waitForDescription(R.string.labels_actions_cd, "Alpha", present = true)
         assertTrue("the title sits fixed above the field", titleIsAboveField())
         newField.performClick()
         newField.performTextInput("Dr")
@@ -423,7 +471,7 @@ class LabelsScreenTest {
         rule.waitForIdle()
         newField.assertIsFocused()
         newField.performTextInput("a")
-        assertFalse("the title joins the first page below the field", titleIsAboveField())
+        assertTrue("a label row still fits below the field, so the title stays fixed", titleIsAboveField())
         assertEveryLabelRowShowsWhole(names)
         // ...and 300dp on a 360x640dp phone.
         height = 300.dp
@@ -431,6 +479,7 @@ class LabelsScreenTest {
         newField.assertIsFocused()
         newField.performTextInput("ft")
         rule.onNodeWithText(str(R.string.labels_add)).assertIsDisplayed()
+        assertFalse("the title joins the first page below the field", titleIsAboveField())
         assertEveryLabelRowShowsWhole(names)
         newField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Draft")))
     }
@@ -440,20 +489,22 @@ class LabelsScreenTest {
         val names = listOf("Alpha", "Bravo", "Charlie")
         names.forEach { seed(it) }
         showInBox { 300.dp }
-        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        waitForDescription(R.string.labels_actions_cd, "Alpha", present = true)
         newField.performClick()
         newField.performTextInput("Draft")
-        assertFalse("the title joins the first page below the field", titleIsAboveField())
+        assertTrue("a label row still fits below the field, so the title stays fixed", titleIsAboveField())
         assertEveryLabelRowShowsWhole(names)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h640dp")
     fun largeFontWriteFailureShowsBannerFromAnyPage() {
-        listOf("Alpha", "Bravo", "Charlie").forEach { seed(it) }
+        // Enough labels to page in both header states.
+        val names = listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")
+        names.forEach { seed(it) }
         var height by mutableStateOf(300.dp)
         showInBox(repo(FailingDao(dao)), fontScale = 2f) { height }
-        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        waitForDescription(R.string.labels_actions_cd, "Alpha", present = true)
         val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         // With the keyboard open the header is already on the first page; with it closed the header
         // is fixed until the banner itself moves it there.
@@ -463,9 +514,9 @@ class LabelsScreenTest {
             assertEquals(headerFixed, titleIsAboveField())
             // A failure from the last page, then another while the banner still shows.
             repeat(2) {
-                repeat(5) { list.performSemanticsAction(SemanticsActions.PageDown) }
+                repeat(names.size + 2) { list.performSemanticsAction(SemanticsActions.PageDown) }
                 rule.waitForIdle()
-                assertTrue(isPlaced(hasContentDescription(str(R.string.labels_archive_cd, "Charlie"))))
+                assertTrue(isPlaced(rowOf("Foxtrot")))
                 add("Work")
                 // The banner from the first pass is still composed off screen, so wait until the
                 // jump has placed it on the page shown.
@@ -502,7 +553,7 @@ class LabelsScreenTest {
             add("Work")
             rule.onNodeWithText(str(R.string.labels_add)).assertIsNotEnabled()
             gate.complete(Unit)
-            waitForDescription(R.string.labels_archive_cd, "Work", present = true)
+            waitForDescription(R.string.labels_actions_cd, "Work", present = true)
             rule.waitForIdle()
             rule.onNodeWithText(str(R.string.labels_add)).assertIsEnabled()
         } finally {
@@ -514,15 +565,142 @@ class LabelsScreenTest {
     fun labelRowsUseLargeListItemText() {
         seed("Work")
         show()
-        waitForDescription(R.string.labels_archive_cd, "Work", present = true)
+        waitForDescription(R.string.labels_actions_cd, "Work", present = true)
         rule.waitForIdle()
-        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        rule.onNodeWithText("Work").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
-            .action?.invoke(results)
-        val style = results.single().layoutInput.style
+        // The merged row node also carries the text, so read the layout from the unmerged tree.
+        val style = textLayoutOf("Work").layoutInput.style
         assertEquals(EinkTypography.Default.listItem.fontSize, style.fontSize)
         assertEquals(EinkTypography.Default.listItem.lineHeight, style.lineHeight)
         assertEquals(EinkTypography.Default.listItem.fontWeight, style.fontWeight)
+    }
+
+    @Test
+    fun activeLabelRowShowsOnlyMonogramAndNameAndOpensItsActions() {
+        seed("Work")
+        show()
+        waitForNode(rowOf("Work"))
+        assertTrue(rule.onAllNodesWithText(str(R.string.labels_rename)).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText(str(R.string.labels_archive)).fetchSemanticsNodes().isEmpty())
+        rule.onNode(rowOf("Work"))
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(hasClickAction())
+            // The monogram is decorative, so the name is the row's only text.
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString("Work"))))
+        rule.onNode(rowOf("Work")).performClick()
+        rule.waitForIdle()
+
+        assertTrue("an actions dialog opens", dialogCount() > 0)
+        rule.onNode(inDialog(hasText("Work") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)))
+            .assertExists()
+        for (cd in listOf(R.string.labels_rename_cd, R.string.labels_archive_cd)) {
+            rule.onNode(inDialog(hasContentDescription(str(cd, "Work"))))
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        }
+        rule.onNode(inDialog(hasText(str(R.string.designsystem_dialog_dismiss)))).assertExists()
+        rule.onNode(inDialog(hasText(str(R.string.designsystem_dialog_dismiss)))).performClick()
+        rule.waitForIdle()
+        waitForNoDialog()
+        assertEquals(1, runBlocking { dao.observeActive().first().size })
+        assertEquals("Work", runBlocking { dao.observeActive().first().single().name })
+    }
+
+    @Test
+    fun longLabelNameWrapsInsteadOfTruncating() {
+        val name = "Quarterly planning and review with the whole product team"
+        seed(name)
+        showInBox { 470.dp }
+        waitForNode(rowOf(name))
+        val layout = textLayoutOf(name)
+        assertTrue("the name wraps onto more lines", layout.lineCount > 1)
+        assertFalse("the name is not truncated", layout.hasVisualOverflow)
+        rule.onNode(rowOf(name)).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun archiveFailureFromTheDialogShowsTheBanner() {
+        seed("Work")
+        show(repo(ArchiveFailingDao(dao)))
+        runAction("Work", R.string.labels_archive_cd)
+        waitForText(R.string.labels_error_write, present = true)
+        rule.onNodeWithText(str(R.string.labels_error_write)).assertIsDisplayed()
+        waitForNoDialog()
+        rule.onNode(rowOf("Work")).assertExists()
+        assertEquals(1, runBlocking { dao.observeActive().first().size })
+    }
+
+    @Test
+    @Config(qualifiers = "es")
+    fun spanishRowDescribesItsActions() {
+        seed("Trabajo")
+        show()
+        val row = hasContentDescription("Trabajo, abrir acciones")
+        waitForNode(row)
+        rule.onNode(row).performClick()
+        rule.waitForIdle()
+        rule.onNode(inDialog(hasText("Renombrar"))).assertExists()
+        rule.onNode(inDialog(hasText("Archivar"))).assertExists()
+        rule.onNode(inDialog(hasText("Cancelar"))).assertExists()
+    }
+
+    @Test
+    fun archiveTappedWhileAnotherWriteRunsKeepsTheDialogOpen() {
+        seed("Work")
+        val gate = CompletableDeferred<Unit>()
+        try {
+            show(repo(GatedDao(dao, gate)))
+            waitForNode(rowOf("Work"))
+            // The new label's insert waits on the gate, so the screen is busy with that write.
+            add("Draft")
+            runAction("Work", R.string.labels_archive_cd)
+            val archive = inDialog(hasContentDescription(str(R.string.labels_archive_cd, "Work")))
+            rule.onNode(archive).assertIsDisplayed()
+            // Nothing was archived: Work is still the one active label.
+            assertEquals(listOf("Work"), runBlocking { dao.observeActive().first().map { it.name } })
+
+            gate.complete(Unit)
+            waitForNode(rowOf("Draft"))
+            rule.waitForIdle()
+            rule.onNode(archive).performClick()
+            waitForNoDialog()
+            waitForText(R.string.labels_archived_heading, present = true)
+            assertEquals(listOf("Draft"), runBlocking { dao.observeActive().first().map { it.name } })
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
+    @Test
+    fun actionsDialogShowsTheLabelAsItIsOnceAWriteLands() {
+        seed("Work")
+        val gate = CompletableDeferred<Unit>()
+        try {
+            show(repo(ArchiveGatedDao(dao, gate)))
+            runAction("Work", R.string.labels_archive_cd)
+            waitForNoDialog()
+            // Opened again while the archive still waits, the label is active.
+            openActions("Work")
+            rule.onNode(inDialog(hasContentDescription(str(R.string.labels_archive_cd, "Work")))).assertExists()
+            gate.complete(Unit)
+            waitForNode(inDialog(hasContentDescription(str(R.string.labels_restore_cd, "Work"))))
+            assertTrue(
+                rule.onAllNodes(inDialog(hasContentDescription(str(R.string.labels_archive_cd, "Work"))))
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
+    private class ArchiveGatedDao(delegate: LabelDao, private val gate: CompletableDeferred<Unit>) :
+        LabelDao by delegate {
+        private val inner = delegate
+        override suspend fun archive(id: Long): Int {
+            gate.await()
+            return inner.archive(id)
+        }
     }
 
     private class GatedDao(delegate: LabelDao, private val gate: CompletableDeferred<Unit>) :
@@ -536,5 +714,9 @@ class LabelsScreenTest {
 
     private class FailingDao(delegate: LabelDao) : LabelDao by delegate {
         override suspend fun insert(label: LabelEntity): Long = throw SQLiteException("insert failed")
+    }
+
+    private class ArchiveFailingDao(delegate: LabelDao) : LabelDao by delegate {
+        override suspend fun archive(id: Long): Int = throw SQLiteException("archive failed")
     }
 }

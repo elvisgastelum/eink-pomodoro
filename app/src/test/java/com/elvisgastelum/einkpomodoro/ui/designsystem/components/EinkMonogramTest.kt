@@ -1,5 +1,9 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -17,6 +21,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
@@ -124,6 +129,26 @@ class EinkMonogramTest {
         assertTrue(ringIs(rule, tag, 3.dp, colors.background))
         rule.onNodeWithTag(tag).focus(rule)
         assertTrue(ringIs(rule, tag, 3.dp, colors.border))
+    }
+
+    @Test
+    fun decorativeMonogramDrawsThickRingWhileTheRowHoldingItIsFocused() {
+        rule.setContent {
+            EinkTheme {
+                KeyboardInputMode {
+                    val source = remember { MutableInteractionSource() }
+                    Row(Modifier.clickable(interactionSource = source, indication = null) {}) {
+                        EinkMonogram("Asana", Modifier.testTag(tag), interactionSource = source)
+                        androidx.compose.foundation.text.BasicText("Asana")
+                    }
+                }
+            }
+        }
+        val monogram = rule.onNodeWithTag(tag, useUnmergedTree = true)
+        // 3 dp into the 40 dp circle: background with the thin ring, border color with the thick one.
+        assertTrue(ringIsNode(rule, monogram, 3.dp, colors.background))
+        rule.onNodeWithText("Asana").focus(rule)
+        assertTrue(ringIsNode(rule, monogram, 3.dp, colors.border))
     }
 
     @Test

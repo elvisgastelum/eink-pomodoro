@@ -20,6 +20,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 
+/**
+ * Width [EinkPagedLayout] keeps for the page rail at the end of its rows, whether the rail shows or
+ * not; a layout that measures rows for it ahead of time uses the same width.
+ */
+internal val EinkPagedRailWidth: Dp = EinkSize.minTouchTarget
+
 /** Marks the paged layout DSL so inner scopes cannot call outer scope functions. */
 @DslMarker
 annotation class EinkPagedLayoutDsl
@@ -148,7 +154,7 @@ fun EinkPagedLayout(
         }
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val railWidth = EinkSize.minTouchTarget.roundToPx()
+        val railWidth = EinkPagedRailWidth.roundToPx()
         val contentWidth = (width - railWidth).coerceAtLeast(0)
         val rowConstraints = Constraints(maxWidth = contentWidth)
 

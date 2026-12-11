@@ -13,13 +13,17 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -163,6 +167,21 @@ class AppShellSafeAreaTest {
         }
     }
 
+    @Test
+    fun screensPanelSitsInsideSystemBarsAndCutout() {
+        show(Settings(onboardingDone = true))
+        dispatch(systemInsets())
+        // Start inside the safe area, left of the nav and status bars, and travel well past the swipe distance.
+        rule.onNodeWithTag(APP_SHELL_TAG).performTouchInput {
+            val start = Offset(width - 60.dp.toPx(), center.y)
+            swipe(start, Offset(start.x - 240.dp.toPx(), start.y))
+        }
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        rule.onNodeWithTag(SCREENS_PANEL_TAG).assertIsDisplayed()
+        assertContentInsideSafeArea("screens panel")
+    }
+
     /** Waits for a placed node matching [matcher]; labels load from Room off the compose clock. */
     private fun awaitPlaced(matcher: SemanticsMatcher): SemanticsNode {
         fun placed() = rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false)
@@ -197,8 +216,12 @@ class AppShellSafeAreaTest {
         show(Settings(onboardingDone = true))
         dispatch(systemInsets())
         open(R.string.nav_open_labels)
-        val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, LABEL))
-        awaitPlaced(rename)
+        val row = hasContentDescription(rule.activity.getString(R.string.labels_actions_cd, LABEL))
+        awaitPlaced(row)
+        rule.onNode(row).performClick()
+        rule.waitForIdle()
+        val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, LABEL)) and
+            hasAnyAncestor(isDialog())
         rule.onNode(rename).performClick()
         rule.waitForIdle()
 
