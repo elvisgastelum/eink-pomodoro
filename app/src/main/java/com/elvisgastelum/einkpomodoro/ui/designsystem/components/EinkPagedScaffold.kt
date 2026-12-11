@@ -6,32 +6,38 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * A screen of [EinkPagedLayout] pages with [notices] above them and an optional fixed [footer]
- * under them. The notices sit fixed above the pages, visible on every page, while they take at most
- * half of the height left for notices and pages; otherwise they become the first rows of the first
+ * A screen of [EinkPagedLayout] pages with [notices] above them and optional [footer] rows under
+ * them. The notices sit fixed above the pages, visible on every page, while they take at most half
+ * of the height left for notices and pages; otherwise they become the first rows of the first
  * section, so they never crowd out the pages and every notice and row stays reachable by paging.
- * The footer is never paged.
+ * The footer sits fixed under the pages, never paged, while it takes at most half of the whole
+ * height and still leaves room for the notices: either fixed, or, when they join the pages, each
+ * no taller than a page. Otherwise its rows become the last rows of the last section, so a large
+ * font on a short screen never clips a notice. The footer is decided first, so the notices share
+ * what a fixed footer leaves.
  *
- * One layout pass: the footer and the notices are measured first, then the notices either sit
- * fixed above the pages or join the first section, so the pages keep their height and nothing
- * re-lays out.
+ * One layout pass: the footer and the notices are measured first, then each either sits fixed or
+ * joins the pages, so the pages keep their height and nothing re-lays out.
  *
- * The notices are composed twice (a hidden copy that is never placed measures them), so their
- * content must be stateless and safe to run twice: no dialogs or one-shot effects. Fixed notices
- * stack with no space between them, so each notice carries its own gap (a bottom padding, say); on
- * the pages each notice row is a row like any other, [rowSpacing] apart, and a page break never
- * cuts it in half.
+ * The notices and the footer are composed more than once (hidden copies that are never placed
+ * measure them), so their content must be stateless and safe to run several times: no dialogs or
+ * one-shot effects.
+ * Fixed notices and fixed footer rows stack with no space between them, so each carries its own gap
+ * (a padding, say); on the pages each one is a row like any other, [rowSpacing] apart, and a page
+ * break never cuts it in half.
  *
  * ```
  * EinkPagedScaffold(
  *     modifier = Modifier.fillMaxSize(),
  *     notices = { if (failed) row("failed") { EinkBanner(message, Modifier.padding(bottom = EinkSpacing.lg)) } },
+ *     footer = { row("actions") { EinkButton("Save", onClick = save) } },
  * ) {
  *     section("general") { row("title") { BasicText("General") } }
  * }
@@ -41,7 +47,8 @@ import androidx.compose.ui.unit.dp
  *   unique among the notices.
  * @param state current page; hoist it to observe or control the page.
  * @param rowSpacing space between two rows on the same page.
- * @param footer fixed content under the pages; null for none.
+ * @param footer footer rows, declared like the rows of a section; null for none. Their keys only
+ *   need to be unique among the footer rows.
  * @param content the sections, as in [EinkPagedLayout].
  */
 @Composable
@@ -50,95 +57,132 @@ fun EinkPagedScaffold(
     modifier: Modifier = Modifier,
     state: EinkPagedState = rememberEinkPagedState(),
     rowSpacing: Dp = 0.dp,
-    footer: (@Composable () -> Unit)? = null,
+    footer: (EinkPageSectionScope.() -> Unit)? = null,
     content: EinkPagedLayoutScope.() -> Unit,
 ) {
-    val noticeRows = buildNoticeRows(notices)
+    val noticeRows = buildSlotRows(notices, ::NoticeKey)
+    val footerRows = if (footer != null) buildSlotRows(footer, ::FooterKey) else emptyList()
     val allNotices: @Composable () -> Unit = { noticeRows.forEach { it.content() } }
+    val allFooter: @Composable () -> Unit = { footerRows.forEach { it.content() } }
     SubcomposeLayout(modifier) { constraints ->
         val width = constraints.maxWidth
         val anyHeight = Constraints(maxWidth = width)
-        val footerPlaceables = if (footer != null) {
-            subcompose(ScaffoldSlot.Footer) { Box { footer() } }.map { it.measure(anyHeight) }
+        val footerHeight = if (footerRows.isEmpty()) 0 else probe(ScaffoldSlot.FooterProbe, anyHeight, allFooter)
+        val noticesHeight = probe(ScaffoldSlot.NoticesProbe, anyHeight, allNotices)
+        // The tallest notice as a paged row: pages leave the rail's gutter, so rows are narrower.
+        fun tallestPagedNotice(): Int {
+            val rowWidth = Constraints(maxWidth = (width - EinkPagedRailWidth.roundToPx()).coerceAtLeast(0))
+            return subcompose(ScaffoldSlot.PagedNoticesProbe) {
+                noticeRows.forEach { notice -> Box(Modifier.clearAndSetSemantics { }) { notice.content() } }
+            }.maxOfOrNull { it.measure(rowWidth).height } ?: 0
+        }
+        // Notices fit [space] when they sit fixed in it, or each fits a page of that height.
+        fun noticesFit(space: Int) = noticesHeight * 2 <= space || tallestPagedNotice() <= space
+        val footerFixed = footerRows.isEmpty() ||
+            (footerHeight * 2 <= constraints.maxHeight && noticesFit(constraints.maxHeight - footerHeight))
+        val fixedFooter = if (footerFixed && footerHeight > 0) {
+            subcompose(ScaffoldSlot.Footer) { Column { allFooter() } }.map { it.measure(anyHeight) }
         } else {
             emptyList()
         }
-        val available = (constraints.maxHeight - footerPlaceables.sumOf { it.height }).coerceAtLeast(0)
-        // The probe only measures: it is never placed and hidden from semantics.
-        val noticesHeight = subcompose(ScaffoldSlot.NoticesProbe) {
-            Column(Modifier.clearAndSetSemantics { }) { allNotices() }
-        }.sumOf { it.measure(anyHeight).height }
-        val fixed = noticesHeight * 2 <= available
-        val fixedNotices = if (fixed && noticesHeight > 0) {
+        val pagedFooter = if (footerFixed) emptyList() else footerRows
+        val available = (constraints.maxHeight - fixedFooter.sumOf { it.height }).coerceAtLeast(0)
+        val noticesFixed = noticesHeight * 2 <= available
+        val fixedNotices = if (noticesFixed && noticesHeight > 0) {
             subcompose(ScaffoldSlot.Notices) { Column { allNotices() } }.map { it.measure(anyHeight) }
         } else {
             emptyList()
         }
-        val pagedNotices = if (fixed) emptyList() else noticeRows
+        val pagedNotices = if (noticesFixed) emptyList() else noticeRows
         // The placed copy's height, so the footer stays on screen even if it ever differs from the
         // probe; never below 0.
         val pagesHeight = (available - fixedNotices.sumOf { it.height }).coerceAtLeast(0)
         val pages = subcompose(ScaffoldSlot.Pages) {
             EinkPagedLayout(modifier = Modifier.fillMaxSize(), state = state, rowSpacing = rowSpacing) {
-                val scope = NoticesFirstScope(this, pagedNotices)
+                val scope = PagedSlotsScope(pagedNotices, pagedFooter)
                 scope.content()
-                scope.addPendingNotices()
+                scope.addTo(this)
             }
         }.map { it.measure(Constraints.fixed(width, pagesHeight)) }
         layout(width, constraints.maxHeight) {
             var y = 0
             fixedNotices.forEach { it.placeRelative(0, y); y += it.height }
             pages.forEach { it.placeRelative(0, y); y += it.height }
-            footerPlaceables.forEach { it.placeRelative(0, y); y += it.height }
+            fixedFooter.forEach { it.placeRelative(0, y); y += it.height }
         }
     }
 }
 
-private enum class ScaffoldSlot { Footer, NoticesProbe, Notices, Pages }
+private enum class ScaffoldSlot { FooterProbe, Footer, NoticesProbe, PagedNoticesProbe, Notices, Pages }
+
+/** Measures [content] in a copy that is never placed and hidden from semantics; returns its height. */
+private fun SubcomposeMeasureScope.probe(
+    slot: ScaffoldSlot,
+    constraints: Constraints,
+    content: @Composable () -> Unit,
+): Int = subcompose(slot) { Column(Modifier.clearAndSetSemantics { }) { content() } }
+    .sumOf { it.measure(constraints).height }
 
 /** A notice row's key; a private type so it can never equal a key of the section it joins. */
 private data class NoticeKey(val key: Any)
 
-/** Default notice key by position; a private type so it can never equal a caller key. */
-private data class NoticePosition(val index: Int)
+/** A footer row's key; a private type so it can never equal a key of the section it joins. */
+private data class FooterKey(val key: Any)
 
-/** Section key of the notices when the content declares no section of its own. */
-private object NoticesSectionKey
+/** Default notice or footer key by position; a private type so it can never equal a caller key. */
+private data class SlotPosition(val index: Int)
 
-private class NoticeRow(val key: NoticeKey, val content: @Composable () -> Unit)
+/** Section key of the notices and footer when the content declares no section of its own. */
+private object SlotsSectionKey
 
-/** Collects the notice rows the way a section collects its rows; keys default to the position. */
-private fun buildNoticeRows(notices: EinkPageSectionScope.() -> Unit): List<NoticeRow> {
-    val rows = mutableListOf<NoticeRow>()
+private class SlotRow(val key: Any, val content: @Composable () -> Unit)
+
+/**
+ * Collects notice or footer rows the way a section collects its rows; keys default to the position
+ * and are wrapped by [wrap] so they never equal a key of the section they may join.
+ */
+private fun buildSlotRows(rows: EinkPageSectionScope.() -> Unit, wrap: (Any) -> Any): List<SlotRow> {
+    val collected = mutableListOf<SlotRow>()
     val scope = object : EinkPageSectionScope {
         override fun row(key: Any?, content: @Composable () -> Unit) {
-            rows += NoticeRow(NoticeKey(key ?: NoticePosition(rows.size)), content)
+            collected += SlotRow(wrap(key ?: SlotPosition(collected.size)), content)
         }
 
         override fun <T> rows(items: List<T>, key: ((T) -> Any)?, content: @Composable (T) -> Unit) {
             items.forEach { item -> row(key?.invoke(item)) { content(item) } }
         }
     }
-    scope.notices()
-    return rows
+    scope.rows()
+    return collected
 }
 
-/** Passes sections through to [pages], putting [notices] first in the first one. */
-private class NoticesFirstScope(
-    private val pages: EinkPagedLayoutScope,
-    private var notices: List<NoticeRow>,
+/**
+ * Records the content's sections, then passes them to the pages with [notices] first in the first
+ * section and [footer] last in the last one.
+ */
+private class PagedSlotsScope(
+    private val notices: List<SlotRow>,
+    private val footer: List<SlotRow>,
 ) : EinkPagedLayoutScope {
+    private val sections = mutableListOf<Pair<Any?, EinkPageSectionScope.() -> Unit>>()
+
     override fun section(key: Any?, content: EinkPageSectionScope.() -> Unit) {
-        val first = notices
-        notices = emptyList()
-        pages.section(key) {
-            first.forEach { notice -> row(notice.key, notice.content) }
-            content()
-        }
+        sections += key to content
     }
 
-    /** Gives the notices a section of their own when the content declared none. */
-    fun addPendingNotices() {
-        if (notices.isNotEmpty()) section(NoticesSectionKey) {}
+    /** Adds the recorded sections to [pages]; the slot rows get a section of their own when there is none. */
+    fun addTo(pages: EinkPagedLayoutScope) {
+        if (sections.isEmpty() && (notices.isNotEmpty() || footer.isNotEmpty())) sections += SlotsSectionKey to {}
+        // Locals: the section lambdas can't reach this scope's members past the DSL marker.
+        val first = notices
+        val last = footer
+        val lastIndex = sections.lastIndex
+        sections.forEachIndexed { index, (key, content) ->
+            pages.section(key) {
+                if (index == 0) first.forEach { row(it.key, it.content) }
+                content()
+                if (index == lastIndex) last.forEach { row(it.key, it.content) }
+            }
+        }
     }
 }

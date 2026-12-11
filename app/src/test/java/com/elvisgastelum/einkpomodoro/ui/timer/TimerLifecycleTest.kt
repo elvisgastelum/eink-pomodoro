@@ -69,7 +69,7 @@ class TimerLifecycleTest {
         rule.setContent {
             EinkTheme {
                 Box(Modifier.width(360.dp).height(480.dp)) {
-                    TimerContent(state, settings, clock, { }, { }, refreshController = RefreshController { false })
+                    TimerContent(state, settings, clock, { }, refreshController = RefreshController { false })
                 }
             }
         }

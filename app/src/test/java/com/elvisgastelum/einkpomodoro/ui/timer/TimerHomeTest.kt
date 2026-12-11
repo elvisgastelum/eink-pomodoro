@@ -15,7 +15,12 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
@@ -45,10 +50,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.focus
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.pixelFromLeft
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
-import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
-import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -61,6 +64,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private const val BOX_TAG = "home_box"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -71,21 +76,24 @@ class TimerHomeTest {
 
     private val clock = FakeClock()
     private val commands = mutableListOf<TimerCommand>()
-    private val navigated = mutableListOf<String>()
     private var state by mutableStateOf<TimerState?>(TimerState())
     private var labelName by mutableStateOf<String?>(null)
     private var battery: BatteryLevelSource = BatteryLevelSource { 85 }
     private var locale: java.util.Locale = java.util.Locale.US
 
-    private fun running(ms: Long = 600_000L, uuid: String = "u1", labelId: Long? = null) =
-        TimerState(session = session(RunState.Running(Deadline.after(clock, ms)), uuid, labelId))
+    private fun running(
+        ms: Long = 600_000L,
+        uuid: String = "u1",
+        labelId: Long? = null,
+        phase: Phase = Phase.WORK,
+    ) = TimerState(session = session(RunState.Running(Deadline.after(clock, ms)), uuid, labelId, phase))
 
     private fun paused(ms: Long = 600_000L, uuid: String = "u1") =
         TimerState(session = session(RunState.Paused(ms), uuid))
 
-    private fun session(run: RunState, uuid: String, labelId: Long? = null) = ActiveSession(
+    private fun session(run: RunState, uuid: String, labelId: Long? = null, phase: Phase = Phase.WORK) = ActiveSession(
         uuid = uuid,
-        phase = Phase.WORK,
+        phase = phase,
         labelId = labelId,
         settings = TimerSettings(),
         plannedMs = 25 * 60_000L,
@@ -105,13 +113,12 @@ class TimerHomeTest {
             EinkTheme {
                 locale = LocalConfiguration.current.locales[0]
                 val body: @Composable () -> Unit = {
-                    Box(Modifier.requiredSize(width, height)) {
+                    Box(Modifier.requiredSize(width, height).testTag(BOX_TAG)) {
                         TimerContent(
                             state = state,
                             settings = settings,
                             clock = clock,
                             onCommand = { commands += it },
-                            navigate = { navigated += it },
                             refreshController = RefreshController { false },
                             labelName = labelName,
                             batteryLevel = battery,
@@ -126,46 +133,101 @@ class TimerHomeTest {
         }
     }
 
-    private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+    private fun bounds(matcher: SemanticsMatcher): Rect = rule.onNode(matcher).fetchSemanticsNode().boundsInRoot
 
-    private fun assertOrder(vararg texts: String) {
-        val tops = texts.map { top(it) }
-        assertEquals("rows out of order: ${texts.toList()} at $tops", tops.sorted(), tops)
-        assertEquals(tops.size, tops.toSet().size)
+    private fun bounds(text: String): Rect = bounds(hasText(text))
+
+    private fun px(dp: Dp): Float = with(rule.density) { dp.toPx() }
+
+    private fun isPlaced(matcher: SemanticsMatcher): Boolean =
+        rule.onNode(matcher).fetchSemanticsNode().layoutInfo.isPlaced
+
+    /**
+     * Asserts the controls are [texts] from left to right on one line, centered in the box's
+     * content width (the box minus its [EinkSpacing.lg] padding).
+     */
+    private fun assertCenteredRow(vararg texts: String) {
+        val all = texts.map { bounds(it) }
+        all.zipWithNext().forEach { (left, right) ->
+            assertEquals("controls not on one line: ${texts.toList()} at $all", left.top, right.top, 1f)
+            assertTrue("controls out of order: ${texts.toList()} at $all", left.right <= right.left)
+        }
+        val box = bounds(hasTestTag(BOX_TAG))
+        val leftGap = all.first().left - (box.left + px(EinkSpacing.lg))
+        val rightGap = (box.right - px(EinkSpacing.lg)) - all.last().right
+        assertEquals("controls not centered: gaps $leftGap and $rightGap", leftGap, rightGap, 1f)
     }
 
-    // a) menu rows
+    /** Asserts the clock and meta line sit at the top, and the session line above the controls at the bottom. */
+    private fun assertHomeLayout(meta: String) {
+        val box = bounds(hasTestTag(BOX_TAG))
+        val title = bounds(hasTestTag(SCREEN_TITLE_TAG))
+        val digits = bounds(hasTestTag(TIMER_DIGITS_TAG))
+        val metaLine = bounds(meta)
+        val sessionLine = bounds(hasTestTag(TIMER_SESSION_LINE_TAG))
+        val controls = bounds(hasTestTag(TIMER_CONTROLS_TAG))
+        assertEquals(box.top + px(EinkSpacing.lg), title.top, 1f)
+        assertTrue(title.bottom <= digits.top && digits.bottom <= metaLine.top)
+        assertTrue("the meta line overlaps the footer", metaLine.bottom <= sessionLine.top)
+        assertTrue("the session line is not above the controls", sessionLine.bottom <= controls.top)
+        assertEquals("the controls are not at the bottom", box.bottom - px(EinkSpacing.lg), controls.bottom, 1f)
+    }
+
+    private val meta get() = homeMetaLine(homeDate(clock.wall, locale), "85%")
+
+    private val screenRows = listOf("Labels", "Stats", "Settings", "Clean screen")
+
+    // a) layout and controls in each timer state
 
     @Test
-    fun idleMenuRowsInOrder() {
+    fun idleHomeShowsResetStartSkipAtTheBottomWithResetAndSkipDisabled() {
         state = TimerState()
-        show(height = 900.dp)
-        assertOrder("Start", "Labels", "Stats", "Settings", "Clean screen")
-        listOf("Pause", "Resume", "Skip", "Reset").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        show()
+        assertHomeLayout(meta)
+        assertCenteredRow("Reset", "Start", "Skip")
+        rule.onNodeWithText("Start").assertIsEnabled()
+        rule.onNodeWithText("Reset").assertIsNotEnabled()
+        rule.onNodeWithText("Skip").assertIsNotEnabled()
+        listOf("Pause", "Resume").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        screenRows.forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test
-    fun runningMenuRowsInOrder() {
-        state = running()
-        show(height = 900.dp)
-        assertOrder("Pause", "Skip", "Reset", "Labels", "Stats", "Settings", "Clean screen")
-        rule.onAllNodesWithText("Start").assertCountEquals(0)
+    fun runningHomeShowsTheSessionLineAboveResetPauseSkip() {
+        state = running(phase = Phase.SHORT_BREAK)
+        show()
+        assertHomeLayout(meta)
+        assertCenteredRow("Reset", "Pause", "Skip")
+        listOf("Reset", "Pause", "Skip").forEach { rule.onNodeWithText(it).assertIsEnabled() }
+        listOf("Start", "Resume").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        screenRows.forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        // The session line reads "Short break · Running" left to right.
+        val phase = bounds("Short break")
+        val status = bounds("Running")
+        val line = bounds(hasTestTag(TIMER_SESSION_LINE_TAG))
+        assertEquals(phase.top, status.top, 1f)
+        assertTrue(phase.right <= status.left)
+        assertTrue(line.contains(phase.center) && line.contains(status.center))
     }
 
     @Test
-    fun pausedMenuRowsStartWithResume() {
+    fun pausedHomeShowsResetResumeSkip() {
         state = paused()
-        show(height = 900.dp)
-        assertOrder("Resume", "Skip", "Reset", "Labels", "Stats", "Settings", "Clean screen")
-        rule.onAllNodesWithText("Pause").assertCountEquals(0)
+        show()
+        assertHomeLayout(meta)
+        assertCenteredRow("Reset", "Resume", "Skip")
+        listOf("Reset", "Resume", "Skip").forEach { rule.onNodeWithText(it).assertIsEnabled() }
+        listOf("Start", "Pause").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        screenRows.forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test
     fun runningControlsWaitForSettings() {
         state = running()
-        show(height = 900.dp, settings = null)
-        listOf("Pause", "Skip", "Reset").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
-        listOf("Labels", "Stats", "Settings").forEach { rule.onNodeWithText(it).assertExists() }
+        show(settings = null)
+        rule.onAllNodesWithTag(TIMER_CONTROLS_TAG).assertCountEquals(0)
+        listOf("Reset", "Pause", "Skip").forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        screenRows.forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test
@@ -173,14 +235,14 @@ class TimerHomeTest {
         state = TimerState()
         rule.setContent {
             EinkTheme {
-                // Fits the test window, so the notice at the top is on screen.
-                Box(Modifier.requiredSize(320.dp, 400.dp)) {
+                // Fits the test window, so the notice at the top is on screen; short enough that the
+                // meta line flows onto a second page.
+                Box(Modifier.requiredSize(320.dp, 300.dp)) {
                     TimerContent(
                         state = state,
                         settings = Settings(),
                         clock = clock,
                         onCommand = { commands += it },
-                        navigate = { navigated += it },
                         refreshController = RefreshController { false },
                         labelName = labelName,
                         batteryLevel = battery,
@@ -193,9 +255,11 @@ class TimerHomeTest {
         val notice = rule.onNodeWithTag("test_notice").fetchSemanticsNode().positionInRoot.y
         val title = rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().positionInRoot.y
         assertTrue(notice < title)
-        rule.pageTo("Clean screen")
-        assertFalse(rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().layoutInfo.isPlaced)
+        rule.pageTo(hasText(meta))
+        assertFalse(isPlaced(hasTestTag(SCREEN_TITLE_TAG)))
         rule.onNodeWithTag("test_notice").assertIsDisplayed()
+        // The controls are a fixed footer: they stay on screen on the second page too.
+        rule.onNodeWithText("Start").assertIsDisplayed()
     }
 
     @Test
@@ -209,11 +273,10 @@ class TimerHomeTest {
                         settings = Settings(),
                         clock = clock,
                         onCommand = { commands += it },
-                        navigate = { navigated += it },
                         refreshController = RefreshController { false },
                         labelName = labelName,
                         batteryLevel = battery,
-                        notices = { Box(Modifier.testTag("test_notice").fillMaxWidth().height(300.dp)) },
+                        notices = { Box(Modifier.testTag("test_notice").fillMaxWidth().height(240.dp)) },
                     )
                 }
             }
@@ -222,8 +285,10 @@ class TimerHomeTest {
         val notice = rule.onNodeWithTag("test_notice").fetchSemanticsNode().positionInRoot.y
         val title = rule.onNodeWithTag(SCREEN_TITLE_TAG).fetchSemanticsNode().positionInRoot.y
         assertTrue(notice < title)
-        rule.pageTo("Settings")
-        assertFalse(rule.onNodeWithTag("test_notice").fetchSemanticsNode().layoutInfo.isPlaced)
+        rule.onNodeWithText("Start").assertIsDisplayed()
+        rule.pageTo(hasTestTag(TIMER_DIGITS_TAG))
+        assertFalse(isPlaced(hasTestTag("test_notice")))
+        rule.onNodeWithText("Start").assertIsDisplayed()
     }
 
     // b) meta line
@@ -271,10 +336,13 @@ class TimerHomeTest {
         show(width = 320.dp, height = 470.dp, fontScale = 2f)
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .assertCountEquals(0)
+        // The controls are the fixed footer, on screen on every page; they wrap onto more lines
+        // instead of being clipped.
+        listOf("Reset", "Start", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.pageTo(hasTestTag(TIMER_DIGITS_TAG)).assertIsDisplayed()
-        listOf("Start", "Labels", "Stats", "Settings", "Clean screen").forEach {
-            rule.pageTo(it).assertIsDisplayed()
-        }
+        listOf("Reset", "Start", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.pageTo(hasText(meta)).assertIsDisplayed()
+        listOf("Reset", "Start", "Skip").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .assertCountEquals(0)
     }
@@ -287,8 +355,8 @@ class TimerHomeTest {
     @Test
     fun sessionChangeReturnsToTheFirstPage() {
         state = TimerState()
-        show(width = 320.dp, height = 380.dp)
-        rule.pageTo("Clean screen")
+        show(width = 320.dp, height = 280.dp)
+        rule.pageTo(hasText(meta))
         assertFalse(digitsPlaced())
         state = running()
         rule.waitForIdle()
@@ -298,8 +366,8 @@ class TimerHomeTest {
     @Test
     fun pauseAndResumeKeepThePage() {
         state = running(uuid = "a")
-        show(width = 320.dp, height = 380.dp)
-        rule.pageTo("Clean screen")
+        show(width = 320.dp, height = 280.dp)
+        rule.pageTo(hasText(meta))
         assertFalse(digitsPlaced())
         state = paused(uuid = "a")
         rule.waitForIdle()
@@ -307,7 +375,7 @@ class TimerHomeTest {
         state = running(uuid = "a")
         rule.waitForIdle()
         assertFalse(digitsPlaced())
-        rule.onNodeWithText("Clean screen").assertIsDisplayed()
+        rule.onNodeWithText(meta).assertIsDisplayed()
     }
 
     // f) label name through the screen
@@ -323,7 +391,6 @@ class TimerHomeTest {
                         settings = flowOf(Settings()),
                         clock = clock,
                         onCommand = { commands += it },
-                        navigate = { navigated += it },
                         refreshController = RefreshController { false },
                         allLabels = flowOf(listOf(archived)),
                     )
@@ -337,72 +404,72 @@ class TimerHomeTest {
     // g) taps
 
     @Test
-    fun tappingARowRunsItsActionOnce() {
+    fun tappingAControlRunsItsActionOnce() {
         state = TimerState()
-        show(height = 900.dp)
-        rule.onNodeWithText("Labels").performClick()
-        assertEquals(listOf(Routes.LABELS), navigated)
+        show()
         rule.onNodeWithText("Start").performClick()
         assertEquals(listOf(TimerCommand.Start), commands)
-        assertEquals(listOf(Routes.LABELS), navigated)
+        // Disabled before a session: Reset and Skip do nothing.
+        rule.onNodeWithText("Reset").performClick()
+        rule.onNodeWithText("Skip").performClick()
+        assertEquals(listOf(TimerCommand.Start), commands)
+        state = running()
+        rule.waitForIdle()
+        // The dialog needs a session, so only now would a wrongly enabled Reset have opened it.
+        rule.onAllNodesWithText("Reset this session?").assertCountEquals(0)
+        rule.onNodeWithText("Skip").performClick()
+        assertEquals(listOf(TimerCommand.Start, TimerCommand.Skip), commands)
     }
 
-    // h) button restyle (MVP-68)
+    // h) button styles (MVP-68): the middle control is the main, filled one
 
     @Test
-    fun idleStartRowIsMainAndOtherRowsArePlain() {
+    fun idleStartIsMainAndResetAndSkipArePlain() {
         state = TimerState()
         show(width = 320.dp, height = 470.dp)
-        assertMainButtonLook(rule, rule.pageTo("Start"), EinkColors.Light)
-        assertPlainButtonLook(rule, rule.pageTo("Labels"), EinkColors.Light)
+        assertMainButtonLook(rule, rule.onNodeWithText("Start"), EinkColors.Light)
+        // Disabled plain buttons still draw no box: only their text turns gray.
+        assertPlainButtonLook(rule, rule.onNodeWithText("Reset"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.onNodeWithText("Skip"), EinkColors.Light)
     }
 
     @Test
-    fun runningPauseRowIsMainAndSkipAndResetArePlain() {
+    fun runningPauseIsMainAndResetAndSkipArePlain() {
         state = running()
         show(width = 320.dp, height = 470.dp)
-        assertMainButtonLook(rule, rule.pageTo("Pause"), EinkColors.Light)
-        assertPlainButtonLook(rule, rule.pageTo("Skip"), EinkColors.Light)
-        assertPlainButtonLook(rule, rule.pageTo("Reset"), EinkColors.Light)
+        assertMainButtonLook(rule, rule.onNodeWithText("Pause"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.onNodeWithText("Reset"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.onNodeWithText("Skip"), EinkColors.Light)
     }
 
     @Test
-    fun homeRowsFollowTheirTextAndKeepTheMinimumTouchTarget() {
-        state = TimerState()
+    fun pausedResumeIsMain() {
+        state = paused()
         show(width = 320.dp, height = 470.dp)
-        listOf("Start", "Labels").forEach {
-            val row = rule.pageTo(it)
-            // start 4 dp + monogram + 12 dp gap + text + end 16 dp
-            assertWidthFollowsText(
-                rule,
-                row,
-                extra = EinkSize.monogram + EinkSpacing.md + EinkSpacing.xs + EinkSpacing.lg,
-            )
-            row.assertHeightIsAtLeast(48.dp)
+        assertMainButtonLook(rule, rule.onNodeWithText("Resume"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.onNodeWithText("Skip"), EinkColors.Light)
+    }
+
+    @Test
+    fun controlsFollowTheirTextAndKeepTheMinimumTouchTarget() {
+        state = running()
+        show(width = 320.dp, height = 470.dp)
+        listOf("Reset", "Pause", "Skip").forEach {
+            val button = rule.onNodeWithText(it)
+            assertWidthFollowsText(rule, button, extra = EinkSpacing.lg * 2)
+            button.assertHeightIsAtLeast(48.dp)
         }
     }
 
-    // The monogram ring is 2 dp at rest and 4 dp while the row is focused; 3 dp from the circle's
-    // left extreme (4 dp row padding + 3 dp) is outside the rest ring and inside the focused one.
-    private val ringProbe = 4.dp + 3.dp
-
     @Test
-    fun focusThickensTheRingOfTheFilledStartRow() {
+    fun focusShowsOnTheFilledMainControl() {
         state = TimerState()
         show(width = 320.dp, height = 470.dp, keyboardMode = true)
-        val row = rule.pageTo("Start")
-        assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, row, ringProbe))
-        row.focus(rule)
-        assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, row, ringProbe))
-    }
-
-    @Test
-    fun focusThickensTheRingOfAPlainRow() {
-        state = TimerState()
-        show(width = 320.dp, height = 470.dp, keyboardMode = true)
-        val row = rule.pageTo("Labels")
-        assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, row, ringProbe))
-        row.focus(rule)
-        assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, row, ringProbe))
+        val start = rule.onNodeWithText("Start")
+        // 3 dp in from the edge is the fill at rest and, focused, the 2 dp ring drawn 2 dp inside the
+        // edge in the background color.
+        assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, start, 3.dp))
+        start.focus(rule)
+        assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, start, 3.dp))
     }
 }
