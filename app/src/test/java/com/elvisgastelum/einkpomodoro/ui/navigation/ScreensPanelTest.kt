@@ -203,7 +203,9 @@ class ScreensPanelTest {
 
     private val hasPageDown = SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown)
 
-    private fun page1Heading() = hasText(str(R.string.settings_timer_heading))
+    // Settings' first heading reads "Timer" like the timer's screen title; leaving the title out
+    // keeps a Settings check from passing on the timer.
+    private fun page1Heading() = hasText(str(R.string.settings_timer_heading)) and !hasTestTag(SCREEN_TITLE_TAG)
 
     private fun page2Heading() = hasText(str(R.string.settings_alerts_heading))
 
