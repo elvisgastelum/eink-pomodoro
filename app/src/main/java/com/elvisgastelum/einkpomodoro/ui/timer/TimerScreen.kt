@@ -125,6 +125,9 @@ internal fun TimerScreen(
     val labels by allLabels.collectAsStateWithLifecycle(initialValue = emptyList())
     val labelName = state?.session?.labelId?.let { id -> labels.firstOrNull { it.id == id }?.name }
 
+    // Collected here, once: the notices slot below may be composed more than once.
+    val notificationsDenied = if (permissionStatus != null) collectNotificationsDenied(permissionStatus) else false
+
     TimerContent(
         state = state,
         settings = currentSettings,
@@ -133,7 +136,7 @@ internal fun TimerScreen(
         onOpenScreens = onOpenScreens,
         refreshController = refreshController,
         labelName = labelName,
-        notices = { if (permissionStatus != null) NotificationsNotice(permissionStatus) },
+        notices = { if (notificationsDenied && permissionStatus != null) NotificationsNotice(permissionStatus) },
     )
 
     val data = pickData

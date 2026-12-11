@@ -2,11 +2,16 @@ package com.elvisgastelum.einkpomodoro.ui.stats
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -80,6 +85,12 @@ class StatsContentTest {
     }
 
     @Test
+    fun titleIsAHeading() {
+        show()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assert(isHeading())
+    }
+
+    @Test
     fun showsTodayTotals() {
         show()
         rule.onNodeWithText("Pomodoros: 3").assertExists()
@@ -100,6 +111,25 @@ class StatsContentTest {
         show(onSelect = { picked = it })
         rule.pageTo("Work").performClick()
         assertEquals(1L, picked)
+    }
+
+    @Test
+    fun filterOptionsFormOneSelectableGroup() {
+        show(selected = 1L)
+        val labels = listOf("All", "Work", "Old (archived)")
+        val group = rule.pageTo("All").fetchSemanticsNode().parent!!
+        assertTrue(SemanticsProperties.SelectableGroup in group.config)
+        labels.forEach { label ->
+            val option = rule.pageTo(label).fetchSemanticsNode()
+            assertEquals("\"$label\" sits in the shared group", group.id, option.parent?.id)
+            assertEquals(Role.RadioButton, option.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(label == "Work", option.config.getOrNull(SemanticsProperties.Selected))
+        }
+        val members = group.children.filter { SemanticsProperties.Selected in it.config }
+            .map { it.config[SemanticsProperties.Text].joinToString() }
+        // Children follow placement order and rows of other pages sort last, so compare as sets.
+        assertEquals(labels.size, members.size)
+        assertEquals(labels.toSet(), members.toSet())
     }
 
     @Test

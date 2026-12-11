@@ -36,11 +36,12 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 data class EinkChoice<out T>(val value: T, val label: String)
 
 /**
- * Single-choice group with a variable number of options. Each option is a full-width row with a
- * 48 dp minimum touch target and a circular indicator filled when selected. A "none" or "All"
- * option is just an ordinary option the caller supplies (for example with a null value). Clicking
- * the selected option still calls [onSelect]. Focus is drawn by [einkBorder]; selection is exposed
- * through the standard selected semantics.
+ * Single-choice group with a variable number of options. Each option is an [EinkChoiceOption]: a
+ * full-width row with a 48 dp minimum touch target and a circular indicator filled when selected.
+ * A "none" or "All" option is just an ordinary option the caller supplies (for example with a null
+ * value). Clicking the selected option still calls [onSelect]. Focus is drawn by [einkBorder];
+ * selection is exposed through the standard selected semantics, and the options form one
+ * selectable group for accessibility services.
  * When disabled, text turns gray and the outline is dotted ([EinkColors.disabled]).
  */
 @Composable
@@ -67,54 +68,81 @@ fun <T> EinkChoiceGroup(
         }
         options.forEachIndexed { index, option ->
             key(index) {
-                val interactionSource = remember { MutableInteractionSource() }
-                val isSelected = option.value == selected
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = EinkSize.minTouchTarget)
-                        .background(EinkTheme.colors.background)
-                        .einkBorder(interactionSource, enabled = enabled)
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = interactionSource,
-                            indication = LocalIndication.current,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = { onSelect(option.value) },
-                        )
-                        .padding(horizontal = EinkSpacing.lg, vertical = EinkSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(EinkSize.icon)
-                            .border(
-                                EinkBorder.thin,
-                                EinkTheme.colors.borderFor(enabled),
-                                CircleShape,
-                            )
-                            .padding(EinkSpacing.xs)
-                            .background(
-                                if (isSelected) {
-                                    EinkTheme.colors.contentFor(enabled)
-                                } else {
-                                    EinkTheme.colors.background
-                                },
-                                CircleShape,
-                            ),
-                    )
-                    BasicText(
-                        text = option.label,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = EinkSpacing.sm),
-                        style = EinkTheme.typography.body.copy(
-                            color = EinkTheme.colors.contentFor(enabled),
-                        ),
-                    )
-                }
+                EinkChoiceOption(
+                    option = option,
+                    selected = option.value == selected,
+                    onSelect = onSelect,
+                    enabled = enabled,
+                )
             }
         }
+    }
+}
+
+/**
+ * One option row of a single-choice list, drawn like an [EinkChoiceGroup] option, with the radio
+ * button role and the selected state. Clicking it calls [onSelect] with the option's value, even
+ * when it is already selected.
+ *
+ * Use it on its own to page a long choice list one option per row in an [EinkPagedLayout]: put
+ * `Modifier.selectableGroup()` once on that layout, so accessibility services read the rows as one
+ * group of options instead of one group per row. Only the rows of a single choice list may be
+ * direct selectable children of that layout; a full [EinkChoiceGroup] row is a group of its own.
+ * Known limit: the group is the whole layout, so accessibility services see every row of its
+ * pages, not only the options, inside that one list.
+ */
+@Composable
+fun <T> EinkChoiceOption(
+    option: EinkChoice<T>,
+    selected: Boolean,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = EinkSize.minTouchTarget)
+            .background(EinkTheme.colors.background)
+            .einkBorder(interactionSource, enabled = enabled)
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = { onSelect(option.value) },
+            )
+            .padding(horizontal = EinkSpacing.lg, vertical = EinkSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(EinkSize.icon)
+                .border(
+                    EinkBorder.thin,
+                    EinkTheme.colors.borderFor(enabled),
+                    CircleShape,
+                )
+                .padding(EinkSpacing.xs)
+                .background(
+                    if (selected) {
+                        EinkTheme.colors.contentFor(enabled)
+                    } else {
+                        EinkTheme.colors.background
+                    },
+                    CircleShape,
+                ),
+        )
+        BasicText(
+            text = option.label,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = EinkSpacing.sm),
+            style = EinkTheme.typography.body.copy(
+                color = EinkTheme.colors.contentFor(enabled),
+            ),
+        )
     }
 }
