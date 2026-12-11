@@ -4,9 +4,12 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -189,20 +192,37 @@ class AppShellTest {
         assertTitle(R.string.nav_title_timer)
     }
 
+    private fun timerShown() = rule.onAllNodesWithText(str(R.string.nav_title_timer)).fetchSemanticsNodes().isNotEmpty()
+
+    /** The onboarding step counter on screen, such as "Step 2 of 3", or null when no step shows. */
+    private fun onboardingStep(): String? {
+        val format = str(R.string.onboarding_step_counter)
+        val counter = Regex(format.split("%1\$d", "%2\$d").joinToString("\\d+") { Regex.escape(it) })
+        return rule.onAllNodes(hasText(format.substringBefore("%1\$d"), substring = true))
+            .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            .mapNotNull { node -> node.config.getOrNull(SemanticsProperties.Text)?.joinToString() }
+            .firstOrNull { counter.matches(it) }
+    }
+
     @Test
     fun getStartedPersistsOnboardingDoneAndOpensTimer() {
         try {
             show(Settings(onboardingDone = false))
             // Walk the permission steps: Skip while a step is open, Next or Get started once granted.
+            // The last step stores onboardingDone and only then opens the timer, so after each click
+            // wait until another step or the timer shows: looking for a button earlier could find
+            // the leaving step's button and click it as it goes away.
             repeat(5) {
-                if (rule.onAllNodesWithText(str(R.string.nav_title_timer)).fetchSemanticsNodes().isNotEmpty()) return@repeat
+                if (timerShown()) return@repeat
+                val step = onboardingStep()
                 val advance = listOf(R.string.onboarding_skip, R.string.onboarding_next, R.string.nav_onboarding_get_started)
                     .firstOrNull { rule.onAllNodesWithText(str(it)).fetchSemanticsNodes().isNotEmpty() }
-                if (advance != null) clickText(advance)
+                if (advance != null) {
+                    clickText(advance)
+                    rule.waitUntil(5_000) { timerShown() || onboardingStep() != step }
+                }
             }
-            rule.waitUntil(5_000) {
-                rule.onAllNodesWithText(str(R.string.nav_title_timer)).fetchSemanticsNodes().isNotEmpty()
-            }
+            rule.waitUntil(5_000) { timerShown() }
             assertTitle(R.string.nav_title_timer)
             assertTrue(runBlocking { container.settingsRepository.settings.first().onboardingDone })
         } finally {

@@ -1,7 +1,7 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.theme
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
