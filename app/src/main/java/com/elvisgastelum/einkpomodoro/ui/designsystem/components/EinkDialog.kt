@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +59,71 @@ fun EinkDialog(
     onDismiss: () -> Unit = onDismissRequest,
     content: (@Composable () -> Unit)? = null,
 ) {
+    EinkDialogFrame(onDismissRequest = onDismissRequest, title = title, modifier = modifier) {
+        content?.invoke()
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(EinkSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(EinkSpacing.md),
+        ) {
+            EinkButton(text = dismissText, onClick = onDismiss)
+            EinkButton(text = confirmText, onClick = onConfirm)
+        }
+    }
+}
+
+/**
+ * One action of an [EinkActionDialog]: a row reading [label] that runs [onClick]. When set,
+ * [contentDescription] replaces [label] for screen readers, for example to name what it acts on.
+ */
+class EinkDialogAction(
+    val label: String,
+    val contentDescription: String? = null,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Bordered modal dialog that offers [actions] as full-width [EinkListRow]s under its [title] and one
+ * [dismissText] button that closes it, for more choices than [EinkDialog]'s dismiss / confirm pair.
+ * An action does not close the dialog by itself; its [EinkDialogAction.onClick] decides.
+ *
+ * The window, the lack of motion, text wrapping and the volume keys work as in [EinkDialog]. The
+ * actions are not paged, so keep them few.
+ */
+@Composable
+fun EinkActionDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    actions: List<EinkDialogAction>,
+    modifier: Modifier = Modifier,
+    dismissText: String = stringResource(R.string.designsystem_dialog_dismiss),
+) {
+    EinkDialogFrame(onDismissRequest = onDismissRequest, title = title, modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(EinkSpacing.sm)) {
+            actions.forEach { action ->
+                val description = action.contentDescription
+                EinkListRow(
+                    title = action.label,
+                    onClick = action.onClick,
+                    modifier = if (description != null) {
+                        Modifier.semantics { contentDescription = description }
+                    } else {
+                        Modifier
+                    },
+                )
+            }
+        }
+        EinkButton(text = dismissText, onClick = onDismissRequest)
+    }
+}
+
+/** The dialog window and its bordered surface: the heading [title] over [body]. See [EinkDialog]. */
+@Composable
+private fun EinkDialogFrame(
+    onDismissRequest: () -> Unit,
+    title: String,
+    modifier: Modifier,
+    body: @Composable () -> Unit,
+) {
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(),
@@ -78,14 +144,7 @@ fun EinkDialog(
                     modifier = Modifier.semantics { heading() },
                     style = EinkTheme.typography.title.copy(color = EinkTheme.colors.content),
                 )
-                content?.invoke()
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(EinkSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(EinkSpacing.md),
-                ) {
-                    EinkButton(text = dismissText, onClick = onDismiss)
-                    EinkButton(text = confirmText, onClick = onConfirm)
-                }
+                body()
             }
         }
     }

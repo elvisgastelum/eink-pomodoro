@@ -21,9 +21,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -153,6 +156,71 @@ class EinkDialogTest {
     fun defaultDismissTextIsCancelInEnglish() {
         show()
         rule.onNode(hasButtonRole("Cancel")).assertExists()
+    }
+
+    private fun showActions(onDismissRequest: () -> Unit, actions: List<EinkDialogAction>) {
+        rule.setContent {
+            EinkTheme {
+                EinkActionDialog(onDismissRequest = onDismissRequest, title = "Work", actions = actions)
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun actionDialogOffersEachActionAsARowAndCancelInsteadOfConfirm() {
+        var renamed = 0
+        var archived = 0
+        var dismissed = 0
+        showActions(
+            onDismissRequest = { dismissed++ },
+            actions = listOf(
+                EinkDialogAction("Rename", contentDescription = "Rename Work") { renamed++ },
+                EinkDialogAction("Archive") { archived++ },
+            ),
+        )
+        rule.onNode(isDialog()).assertExists()
+        rule.onNodeWithText("Work").assertIsDisplayed().assert(isHeading)
+        val rename = rule.onNode(hasContentDescription("Rename Work") and hasButtonRole("Rename"))
+        rename.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasButtonRole("Archive")).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasButtonRole("Cancel")).assertIsDisplayed()
+        // Only the dismiss button: no confirm button besides the actions.
+        assertEquals(3, rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).fetchSemanticsNodes().size)
+
+        rename.performClick()
+        rule.onNode(hasButtonRole("Archive")).performClick()
+        assertEquals(1, renamed)
+        assertEquals(1, archived)
+        assertEquals(0, dismissed)
+        rule.onNode(hasButtonRole("Cancel")).performClick()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun actionDialogWindowHasNoWindowAnimation() {
+        showActions(onDismissRequest = {}, actions = listOf(EinkDialogAction("Restore") {}))
+        var parent: Any? = dialogView()
+        while (parent != null && parent !is DialogWindowProvider) parent = (parent as View).parent
+        val window = (parent as? DialogWindowProvider)?.window
+        assertNotNull(window)
+        assertEquals(0, window!!.attributes.windowAnimations)
+    }
+
+    @Test
+    fun actionDialogTakesACustomDismissText() {
+        rule.setContent {
+            EinkTheme {
+                EinkActionDialog(
+                    onDismissRequest = {},
+                    title = "Work",
+                    actions = listOf(EinkDialogAction("Restore") {}),
+                    dismissText = "Close",
+                )
+            }
+        }
+        rule.onNode(hasButtonRole("Close")).assertExists()
+        assertTrue(rule.onAllNodesWithText("Cancel").fetchSemanticsNodes().isEmpty())
     }
 
     private fun EinkPageSectionScope.fixedRows(prefix: String, count: Int) {

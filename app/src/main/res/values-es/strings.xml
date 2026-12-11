@@ -12,4 +12,5 @@
     <string name="settings_double_tap_open_settings">Abrir Ajustes</string>
     <string name="settings_double_tap_off">Desactivada</string>
     <string name="timer_home_battery">%1$d %%</string>
+    <string name="labels_actions_cd">%1$s, abrir acciones</string>
 </resources>
