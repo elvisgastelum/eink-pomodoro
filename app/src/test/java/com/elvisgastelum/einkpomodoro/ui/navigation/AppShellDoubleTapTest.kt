@@ -310,7 +310,12 @@ class AppShellDoubleTapTest {
             // second write may still wait on the test dispatcher: a blocking write here would queue
             // behind it forever. Write from IO and keep the test running until it lands.
             val reset = CoroutineScope(Dispatchers.IO).async { container.settingsRepository.setWorkMinutes(before) }
-            rule.waitUntil(10_000) { reset.isCompleted }
+            try {
+                rule.waitUntil(10_000) { reset.isCompleted }
+            } finally {
+                // Never let a reset that timed out write into a later test.
+                if (!reset.isCompleted) reset.cancel()
+            }
             runBlocking { reset.await() }
         }
     }
