@@ -463,8 +463,13 @@ class ScreensPanelTest {
             show()
             openScreen(Routes.LABELS)
             // The rename dialog opens only once the label row is shown, so it never races a load.
-            val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, "Focus"))
-            rule.waitUntil(10_000) { rule.onAllNodes(rename).fetchSemanticsNodes().isNotEmpty() }
+            val row = hasContentDescription(rule.activity.getString(R.string.labels_actions_cd, "Focus"))
+            rule.waitUntil(10_000) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(row).performClick()
+            advance(500)
+            // The row opens the label's actions; Rename there opens the rename dialog.
+            val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, "Focus")) and
+                hasAnyAncestor(isDialog())
             rule.onNode(rename).performClick()
             advance(500)
             val dialogTitle = hasText(str(R.string.labels_rename_title)) and hasAnyAncestor(isDialog())
