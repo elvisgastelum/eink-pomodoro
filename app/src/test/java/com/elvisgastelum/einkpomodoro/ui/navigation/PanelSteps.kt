@@ -2,9 +2,12 @@ package com.elvisgastelum.einkpomodoro.ui.navigation
 
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +17,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.R
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 
 /**
  * Where a test swipe that opens the screens panel starts, measured in from the right edge. With
@@ -72,4 +77,20 @@ internal fun ComposeTestRule.awaitScreenTitle(route: String) {
             e,
         )
     }
+}
+
+/**
+ * Runs the "Go to" accessibility action of the node tagged [tag], as TalkBack's actions menu does,
+ * and fails when the node has no such action.
+ */
+internal fun ComposeTestRule.performGoToAction(tag: String) = performGoToAction(hasTestTag(tag))
+
+/** Runs the "Go to" accessibility action of the one node matching [matcher]; see the tag overload. */
+internal fun ComposeTestRule.performGoToAction(matcher: SemanticsMatcher) {
+    val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.nav_panel_title)
+    val action = onNode(matcher).fetchSemanticsNode().config
+        .getOrNull(SemanticsActions.CustomActions)
+        ?.singleOrNull { it.label == label }
+    assertNotNull("no $label action on ${matcher.description}", action)
+    runOnIdle { assertTrue(action!!.action()) }
 }

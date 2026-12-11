@@ -70,7 +70,6 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.timer.TIMER_DIGITS_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -455,27 +454,18 @@ class ScreensPanelTest {
         assertPanelShown()
     }
 
-    /** Runs the "Go to" accessibility action of the node tagged [tag], as TalkBack's actions menu does. */
-    private fun performGoToAction(tag: String) {
-        val label = str(R.string.nav_panel_title)
-        val action = rule.onNodeWithTag(tag).fetchSemanticsNode().config
-            .getOrNull(SemanticsActions.CustomActions)
-            ?.singleOrNull { it.label == label }
-        assertNotNull("no $label action on $tag", action)
-        rule.runOnIdle { assertTrue(action!!.action()) }
-        advance(500)
-    }
-
     @Test
     fun talkBackOpensThePanelWithTheTimerAccessibilityAction() {
         // TalkBack can't swipe the panel open: the timer's title and clock offer a "Go to" action.
         show()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag(TIMER_DIGITS_TAG).fetchSemanticsNodes().isNotEmpty() }
-        performGoToAction(TIMER_DIGITS_TAG)
+        rule.performGoToAction(TIMER_DIGITS_TAG)
+        advance(500)
         assertPanelFor(Routes.TIMER, checkUnderline = false)
         pressBack()
         assertPanelGone()
-        performGoToAction(SCREEN_TITLE_TAG)
+        rule.performGoToAction(SCREEN_TITLE_TAG)
+        advance(500)
         assertPanelFor(Routes.TIMER, checkUnderline = false)
         tapRow(Routes.STATS)
         assertTitle(R.string.nav_title_stats)

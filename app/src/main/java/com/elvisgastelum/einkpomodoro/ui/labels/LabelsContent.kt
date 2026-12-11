@@ -59,6 +59,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
+import com.elvisgastelum.einkpomodoro.ui.navigation.openScreensAction
 import kotlinx.coroutines.launch
 
 /**
@@ -72,7 +73,11 @@ import kotlinx.coroutines.launch
  * the label's actions. A letter rail beside the page rail jumps to the first active label of a letter.
  */
 @Composable
-internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Unit) {
+internal fun LabelsContent(
+    repository: LabelRepository,
+    navigate: (String) -> Unit,
+    onOpenScreens: (() -> Unit)? = null,
+) {
     val labelsFlow = remember(repository) { repository.observeAll() }
     val labels by labelsFlow.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
@@ -152,7 +157,8 @@ internal fun LabelsContent(repository: LabelRepository, navigate: (String) -> Un
     val title: @Composable () -> Unit = {
         BasicText(
             text = stringResource(R.string.nav_title_labels),
-            modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+            modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() }
+                .openScreensAction(stringResource(R.string.nav_panel_title), onOpenScreens),
             style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
         )
     }

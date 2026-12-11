@@ -83,11 +83,12 @@ fun AppShell(container: AppContainer) {
  * On the screens in [SCREENS_PANEL_ROUTES] a right-to-left swipe opens the [ScreensPanel] over the
  * screen, inside the same padding; Back or a left-to-right swipe closes it. The swipe may start
  * anywhere on the screen, so it works when started a little inside the right edge, where gesture
- * navigation keeps its own Back swipe. TalkBack can't perform the swipe, so the timer offers an
- * accessibility action that opens the panel; with a keyboard or D-pad the Menu key opens and closes
- * it. The screen stays composed underneath, hidden from accessibility, keyboard focus and the
- * volume keys, so closing returns to the same page. Moving to another screen through the panel or a
- * double tap closes it. Onboarding has no panel.
+ * navigation keeps its own Back swipe. TalkBack can't perform the swipe, so each of those screens
+ * offers a "Go to" accessibility action that opens the panel; on a keyboard Ctrl+G, or the Menu key
+ * where there is one, opens and closes it, also with nothing focused (see [ScreensPanelKeyRouter]).
+ * The screen stays composed underneath, hidden from accessibility, keyboard focus and the volume
+ * keys, so closing returns to the same page. Moving to another screen through the panel or a double
+ * tap closes it. Onboarding has no panel.
  *
  * @param refreshController the app-wide flash controller; tests pass their own.
  */
@@ -110,6 +111,15 @@ fun AppShellContent(
         val goTo: (String) -> Unit = { route ->
             panelOpen.value = false
             navigator.navigate(route)
+        }
+        val openPanel = remember(panelOpen) { { panelOpen.value = true } }
+        val panelKeyRouter = LocalScreensPanelKeyRouter.current
+        if (panelAllowed && panelKeyRouter != null) {
+            DisposableEffect(panelKeyRouter, panelOpen) {
+                val toggle = { panelOpen.value = !panelOpen.value }
+                panelKeyRouter.register(toggle)
+                onDispose { panelKeyRouter.unregister(toggle) }
+            }
         }
         val timerShortcuts = remember { TimerShortcuts() }
         // The single app-wide flash host; screens request flashes through LocalRefreshController.
@@ -153,11 +163,14 @@ fun AppShellContent(
                             LocalEinkPageKeyRouter provides if (showPanel) null else pageKeyRouter,
                         ) {
                             when (navigator.current) {
-                                Routes.TIMER -> TimerScreen(container, onOpenScreens = { panelOpen.value = true })
+                                Routes.TIMER -> TimerScreen(container, onOpenScreens = openPanel)
                                 Routes.ONBOARDING -> OnboardingScreen(container, navigator::navigate)
-                                Routes.SETTINGS -> SettingsScreen(container, navigator::navigate)
-                                Routes.LABELS -> LabelsScreen(container, navigator::navigate)
-                                Routes.STATS -> StatsScreen(container, navigator::navigate)
+                                Routes.SETTINGS ->
+                                    SettingsScreen(container, onOpenScreens = openPanel, navigate = navigator::navigate)
+                                Routes.LABELS ->
+                                    LabelsScreen(container, onOpenScreens = openPanel, navigate = navigator::navigate)
+                                Routes.STATS ->
+                                    StatsScreen(container, onOpenScreens = openPanel, navigate = navigator::navigate)
                             }
                         }
                     }
