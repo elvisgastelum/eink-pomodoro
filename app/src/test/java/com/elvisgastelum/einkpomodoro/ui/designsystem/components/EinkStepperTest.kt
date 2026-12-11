@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
@@ -207,18 +208,37 @@ class EinkStepperTest {
     }
 
     @Test
-    fun unfocusedDrawsTwoDpBorder() {
+    fun buttonsHaveNoOutlineAtRest() {
         setStepper()
-        assertTrue(buttonRingIs(decreaseNode(), 1.dp, colors.border))
-        assertTrue(buttonRingIs(decreaseNode(), 3.dp, colors.background))
+        for (node in listOf(decreaseNode(), increaseNode())) {
+            assertPlainButtonLook(rule, node, colors)
+            assertTrue(buttonRingIs(node, 1.dp, colors.background))
+            assertTrue(buttonRingIs(node, 3.dp, colors.background))
+        }
     }
 
     @Test
-    fun focusedDrawsFourDpBorder() {
+    fun focusedDrawsFourDpRing() {
         setStepper()
+        for (node in listOf(decreaseNode(), increaseNode())) {
+            node.focus(rule)
+            node.assertIsFocused()
+            assertTrue(buttonRingIs(node, 1.dp, colors.border))
+            assertTrue(buttonRingIs(node, 3.dp, colors.border))
+        }
+    }
+
+    @Test
+    fun focusedButtonLosesItsRingWhenItReachesItsBound() {
+        setStepper(initial = 9, range = 0..10)
         increaseNode().focus(rule)
         increaseNode().assertIsFocused()
-        assertTrue(buttonRingIs(increaseNode(), 3.dp, colors.border))
+        increaseNode().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        valueNode().assertTextEquals("10")
+        increaseNode().assertIsNotEnabled()
+        assertTrue(buttonRingIs(increaseNode(), 1.dp, colors.background))
+        assertTrue(buttonRingIs(increaseNode(), 3.dp, colors.background))
     }
 
     @Test
@@ -287,7 +307,7 @@ class EinkStepperTest {
     }
 
     @Test
-    fun disabledShowsGrayTextAndDottedOutline() {
+    fun disabledShowsGrayTextWithoutOutline() {
         var changes = 0
         setStepper(enabled = false, onChange = { changes++ })
         decreaseNode().assertIsNotEnabled()
@@ -295,8 +315,8 @@ class EinkStepperTest {
         decreaseNode().performClick()
         increaseNode().performClick()
         assertEquals("A disabled stepper must not call onValueChange", 0, changes)
-        assertDisabledLook(rule, decreaseNode(), colors)
-        assertDisabledLook(rule, increaseNode(), colors)
+        assertPlainDisabledLook(rule, decreaseNode(), colors)
+        assertPlainDisabledLook(rule, increaseNode(), colors)
         val valuePixels = nodePixels(rule, valueNode())
         assertTrue(
             "The disabled value text must not use the content color",
@@ -311,10 +331,11 @@ class EinkStepperTest {
     @Test
     fun stepButtonAtItsBoundLooksDisabled() {
         setStepper(initial = 0, range = 0..10)
-        assertDisabledLook(rule, decreaseNode(), colors)
+        assertPlainDisabledLook(rule, decreaseNode(), colors)
+        assertPlainButtonLook(rule, increaseNode(), colors)
         assertTrue(
-            "The increase button must keep its solid ring",
-            buttonRingIs(increaseNode(), 1.dp, colors.border),
+            "The increase button must keep its full-contrast glyph",
+            nodePixels(rule, increaseNode()).any { it == colors.content.toArgb() },
         )
     }
 }
