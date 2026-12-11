@@ -126,7 +126,7 @@ class EinkToggleTest {
         rule.setContent {
             EinkTheme {
                 WithFontScale(2f) {
-                    Box(Modifier.width(120.dp)) {
+                    Box(Modifier.width(200.dp)) {
                         EinkToggle(false, {}, label, Modifier.testTag(tag))
                     }
                 }
@@ -139,6 +139,7 @@ class EinkToggleTest {
             ?.action?.invoke(results)
         val layout = results.single()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("text must wrap", layout.lineCount > 1)
         val nodeHeight = node.fetchSemanticsNode().size.height
         assertTrue("node must contain the text", nodeHeight >= layout.size.height)
     }

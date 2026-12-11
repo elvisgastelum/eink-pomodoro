@@ -416,10 +416,12 @@ class SettingsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
     fun writeFailureFromBottomControlIsVisibleWithoutPagingBack() {
         val store = FakeSettingsStore().apply { failWith = IOException("disk") }
         show(store, fontScale = 2f)
         rule.pageTo(toggle(R.string.settings_auto_start)).performClick()
+        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsNotDisplayed()
         rule.waitUntil(5_000) {
             rule.onAllNodesWithTextCount(str(R.string.settings_error_write)) > 0
         }

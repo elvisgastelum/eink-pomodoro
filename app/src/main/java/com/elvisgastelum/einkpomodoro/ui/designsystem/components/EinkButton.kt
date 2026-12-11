@@ -49,7 +49,7 @@ fun EinkButton(
     ) {
         BasicText(
             text = text,
-            style = EinkTheme.typography.body.copy(
+            style = EinkTheme.typography.button.copy(
                 color = EinkTheme.colors.contentFor(enabled),
                 textAlign = TextAlign.Center,
             ),

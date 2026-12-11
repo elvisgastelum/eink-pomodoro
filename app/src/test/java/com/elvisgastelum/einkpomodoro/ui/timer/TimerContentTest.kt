@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -370,7 +371,7 @@ class TimerContentTest {
     fun cleanScreenFlashesOnce() {
         state = TimerState()
         showWithFlash(RefreshController { true })
-        rule.onNodeWithText("Clean screen").performClick()
+        rule.pageTo("Clean screen").performClick()
         advanceFrames(500)
         assertEquals(1, blackCount)
     }
@@ -383,8 +384,8 @@ class TimerContentTest {
                 TimerContent(state, settings, clock, { commands += it }, { navigated += it })
             }
         }
-        rule.onNodeWithText("Clean screen").performClick()
-        rule.onNodeWithTag(SCREEN_TITLE_TAG).assertIsDisplayed()
+        rule.pageTo("Clean screen").performClick()
+        rule.pageTo(hasTestTag(SCREEN_TITLE_TAG)).assertIsDisplayed()
     }
 
     @Test

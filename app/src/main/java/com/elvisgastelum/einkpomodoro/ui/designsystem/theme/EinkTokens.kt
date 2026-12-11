@@ -22,10 +22,11 @@ object EinkSize {
     val minTouchTarget: Dp = 48.dp
     val icon: Dp = 24.dp
     /**
-     * Diameter of the `EinkMonogram` circle. Clickable monograms keep a [minTouchTarget] touch area
-     * around it.
+     * Diameter of the `EinkMonogram` circle: wide enough for any two letters in the monogram style
+     * at the default font scale, such as `WW`, so every circle in a list has the same size. It
+     * equals [minTouchTarget], so a clickable monogram's touch area is the circle itself.
      */
-    val monogram: Dp = 40.dp
+    val monogram: Dp = 48.dp
 
     val all: List<Dp> = listOf(minTouchTarget, icon, monogram)
 }

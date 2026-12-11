@@ -3,6 +3,7 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.elvisgastelum.einkpomodoro.EinkPomodoroApp
@@ -44,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -231,6 +234,27 @@ class TimerLabelPickTest {
         rule.pageTo("Settings").assertIsDisplayed()
         rule.pageTo("Labels").assertIsDisplayed()
         rule.pageTo("Stats").assertIsDisplayed()
+    }
+
+    @Test
+    fun threeLineLabelFitsTheListAtLargeSystemFont() {
+        // The system font scale reaches the dialog window; a LocalDensity override does not.
+        RuntimeEnvironment.setFontScale(2f)
+        val name = "Label number 20"
+        labels.value = listOf(label(1L, name))
+        rule.setContent(content())
+        clickStart()
+        // Measured sizes: bounds in root are clipped by the list, so a cut-off row would still fit.
+        val row = pageInDialog(name).fetchSemanticsNode().size.height
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText(name) and hasAnyAncestor(isDialog()), useUnmergedTree = true).fetchSemanticsNode()
+            .config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        assertEquals(3, results.single().lineCount)
+        val list = rule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup) and hasAnyAncestor(isDialog()),
+        ).fetchSemanticsNode().size.height
+        assertTrue("row height $row must fit the list height $list", row <= list)
+        inDialog("Start").assertIsDisplayed()
     }
 
     @Test

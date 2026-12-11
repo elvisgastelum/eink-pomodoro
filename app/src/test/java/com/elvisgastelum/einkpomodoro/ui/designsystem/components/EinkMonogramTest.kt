@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkThemeMode
 import org.junit.Assert.assertEquals
@@ -77,15 +78,23 @@ class EinkMonogramTest {
     }
 
     @Test
-    fun decorativeMonogramIsAFortyDpCircleWithoutClickAction() {
+    fun decorativeMonogramIsAFortyEightDpCircleWithoutClickAction() {
         rule.setContent { EinkTheme { EinkMonogram("Asana", Modifier.testTag(tag)) } }
         val node = rule.onNodeWithTag(tag)
-        node.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+        node.assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         assertFalse(
             node.fetchSemanticsNode().config.contains(SemanticsActions.OnClick),
         )
         assertTrue(ringIs(rule, tag, 1.dp, colors.border))
         assertTrue(nodePixels(rule, node).any { it == colors.content.toArgb() })
+    }
+
+    @Test
+    fun widestLettersFitTheCircleAtTheDefaultFontScale() {
+        rule.setContent { EinkTheme { EinkMonogram("Ww", Modifier.testTag(tag), letters = "WW") } }
+        rule.onNodeWithTag(tag)
+            .assertWidthIsEqualTo(EinkSize.monogram)
+            .assertHeightIsEqualTo(EinkSize.monogram)
     }
 
     @Test
@@ -116,9 +125,10 @@ class EinkMonogramTest {
                 }
             }
         }
-        assertTrue(ringIs(rule, tag, 7.dp, colors.background))
+        // The circle fills the 48 dp touch target: 3 dp in is inside the 4 dp focus ring but outside the 2 dp ring.
+        assertTrue(ringIs(rule, tag, 3.dp, colors.background))
         rule.onNodeWithTag(tag).focus(rule)
-        assertTrue(ringIs(rule, tag, 7.dp, colors.border))
+        assertTrue(ringIs(rule, tag, 3.dp, colors.border))
     }
 
     @Test
@@ -161,8 +171,8 @@ class EinkMonogramTest {
         val pixels = nodePixels(rule, node)
         assertTrue(pixels.none { it == colors.content.toArgb() })
         assertTrue(pixels.any { it == colors.disabled.toArgb() })
-        // The circle is centered in the 48 dp touch target, so its top edge is 4 dp below the node.
-        val edge = topEdgePixels(rule, node, (48.dp - 40.dp) / 2 + 1.dp)
+        // The circle fills the 48 dp touch target, so its top edge is the node's top edge.
+        val edge = topEdgePixels(rule, node, (EinkSize.minTouchTarget - EinkSize.monogram) / 2 + 1.dp)
         assertTrue(edge.any { it == colors.disabled.toArgb() })
         assertTrue(edge.any { it == colors.background.toArgb() })
     }
@@ -185,7 +195,7 @@ class EinkMonogramTest {
             }
         }
         val node = rule.onNodeWithTag(tag)
-        node.assertWidthIsAtLeast(40.dp + 1.dp)
+        node.assertWidthIsAtLeast(EinkSize.monogram + 1.dp)
         val size = node.fetchSemanticsNode().size
         assertTrue("circle must be square", kotlin.math.abs(size.width - size.height) <= 1)
     }

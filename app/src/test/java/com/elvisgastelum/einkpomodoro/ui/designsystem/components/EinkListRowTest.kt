@@ -125,7 +125,7 @@ class EinkListRowTest {
         rule.setContent {
             EinkTheme {
                 WithFontScale(2f) {
-                    Box(Modifier.width(120.dp)) {
+                    Box(Modifier.width(160.dp)) {
                         EinkListRow(title, Modifier.testTag(tag), onClick = {})
                     }
                 }
@@ -138,6 +138,7 @@ class EinkListRowTest {
             ?.action?.invoke(results)
         val layout = results.first()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("text must wrap", layout.lineCount > 1)
         val nodeHeight = node.fetchSemanticsNode().size.height
         assertTrue("node must contain the text", nodeHeight >= layout.size.height)
     }
