@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -53,6 +55,7 @@ import com.elvisgastelum.einkpomodoro.data.db.PomodoroDatabase
 import com.elvisgastelum.einkpomodoro.data.labels.LabelRepository
 import com.elvisgastelum.einkpomodoro.data.labels.LabelWriteResult
 import com.elvisgastelum.einkpomodoro.domain.clock.FakeClock
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_LETTER_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertMainButtonLook
@@ -765,5 +768,128 @@ class LabelsScreenTest {
         } finally {
             gate.complete(Unit)
         }
+    }
+
+    /**
+     * The order in which the rows of [names] appear in the list: from the first page, each page's
+     * placed rows top to bottom, using the list's page actions (a single page has none).
+     */
+    private fun listedOrder(names: List<String>): List<String> {
+        val pager = SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown)
+        fun pages() = rule.onAllNodes(pager).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        if (pages()) {
+            repeat(names.size + 1) { rule.onNode(pager).performSemanticsAction(SemanticsActions.PageUp) }
+            rule.waitForIdle()
+        }
+        val order = mutableListOf<String>()
+        repeat(names.size + 1) {
+            val onPage = names.filter { isPlaced(rowOf(it)) }
+                .sortedBy { rule.onNode(rowOf(it)).fetchSemanticsNode().boundsInRoot.top }
+            order += onPage.filter { it !in order }
+            if (!pages()) return order
+            rule.onNode(pager).performSemanticsAction(SemanticsActions.PageDown)
+            rule.waitForIdle()
+        }
+        return order
+    }
+
+    private fun seedLetterLabels() {
+        listOf(
+            "Delta", "alpha", "Bravo", "Echo", "Hotel", "harbor", "Foxtrot", "Avocado", "Dune", "Ember", "25 min",
+        ).forEach { seed(it) }
+        val zulu = (seed("Zulu") as LabelWriteResult.Saved).id
+        runBlocking { dao.archive(zulu) }
+    }
+
+    private fun letterCd(letter: String) = str(R.string.labels_letter_cd, letter)
+
+    private fun letterNode(letter: String) = hasContentDescription(letterCd(letter))
+
+    private fun hasLetter(letter: String) =
+        rule.onAllNodes(letterNode(letter)).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    private fun showLetterLabels() {
+        seedLetterLabels()
+        show()
+        waitForDescription(R.string.labels_actions_cd, "alpha", present = true)
+        waitForNode(hasTestTag(EINK_LETTER_RAIL_TAG))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
+    fun labelsAreListedAToZIgnoringCase() {
+        listOf("banana", "Cherry", "apple", "Date").forEach { seed(it) }
+        val zulu = (seed("zulu") as LabelWriteResult.Saved).id
+        val mike = (seed("Mike") as LabelWriteResult.Saved).id
+        runBlocking {
+            dao.archive(zulu)
+            dao.archive(mike)
+        }
+        show()
+        waitForNode(rowOf("apple"))
+        val names = listOf("banana", "Cherry", "apple", "Date", "zulu", "Mike")
+        assertEquals(listOf("apple", "banana", "Cherry", "Date", "Mike", "zulu"), listedOrder(names))
+        assertEquals(names, runBlocking { dao.observeAll().first().map { it.name } })
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
+    fun letterRailShowsOnlyLettersThatActiveLabelsStartWith() {
+        showLetterLabels()
+        for (letter in listOf("A", "B", "D", "E", "F", "H")) {
+            assertTrue("letter $letter shows", hasLetter(letter))
+        }
+        rule.onNode(hasContentDescription(str(R.string.labels_letter_other_cd))).assertExists()
+        for (letter in listOf("C", "G", "Z")) {
+            assertFalse("letter $letter is absent", hasLetter(letter))
+        }
+        val letterRail = rule.onNodeWithTag(EINK_LETTER_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        val pageRail = rule.onNodeWithTag(EINK_PAGE_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(pageRail.left, letterRail.right, 1f)
+        assertTrue(
+            "the rails overlap vertically",
+            letterRail.top < pageRail.bottom && pageRail.top < letterRail.bottom,
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
+    fun tappingALetterShowsThePageWithItsFirstLabelInstantly() {
+        showLetterLabels()
+        assertTrue(isPlaced(rowOf("alpha")))
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNode(letterNode("H")).performClick()
+            rule.mainClock.advanceTimeByFrame()
+            assertTrue("harbor shows after one frame", isPlaced(rowOf("harbor")))
+            assertFalse("alpha is off the page", isPlaced(rowOf("alpha")))
+            rule.onNode(letterNode("A")).performClick()
+            rule.mainClock.advanceTimeByFrame()
+            assertTrue("alpha shows after one frame", isPlaced(rowOf("alpha")))
+            assertFalse("harbor is off the page", isPlaced(rowOf("harbor")))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "es-w320dp-h640dp")
+    fun lettersAreReadableInSpanish() {
+        showLetterLabels()
+        rule.onNode(hasContentDescription("Ir a las etiquetas que empiezan con A"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        rule.onNode(hasContentDescription("Ir a las etiquetas que empiezan con otro carácter")).assertExists()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
+    fun letterRailHidesWhileTheListFitsOnOnePage() {
+        seed("Alpha")
+        seed("Bravo")
+        show()
+        waitForNode(rowOf("Alpha"))
+        waitForNode(rowOf("Bravo"))
+        rule.onAllNodes(hasTestTag(EINK_LETTER_RAIL_TAG)).assertCountEquals(0)
+        rule.onAllNodes(hasTestTag(EINK_PAGE_RAIL_TAG)).assertCountEquals(0)
     }
 }

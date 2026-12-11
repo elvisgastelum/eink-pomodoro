@@ -4,11 +4,13 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.pageDown
@@ -66,6 +68,12 @@ interface EinkPageSectionScope {
  *   instantly: no animation, fling or transition.
  * - A dot rail shows on the end side only when there are 2+ pages. Its 48 dp gutter is always
  *   reserved, so page breaks don't move when the rail appears.
+ * - With [letters], a letter rail (48 dp wide, one 48 dp button per letter) shows just inside the
+ *   dot rail; tapping a letter jumps instantly to the page holding its row. It shows only when the
+ *   rows need 2+ pages without it, at least three letters (or all, when fewer) fit the height, and
+ *   moving the rows over for it cuts no row that fit a page before; otherwise the rows keep its
+ *   width. When more letters exist than fit, the rail shows a window of them that always holds the
+ *   letters just before and just after the current page, so taps on its ends reach every letter.
  * - When the available height changes (for example the keyboard opens), the page that holds the
  *   previous page's first row is shown, found again by its key so rows added before it do not
  *   move the user. While a row holds focus (a text field, say) the page holding it stays on screen
@@ -94,6 +102,11 @@ interface EinkPageSectionScope {
  * @param state current page; hoist it to observe or control the page.
  * @param rowSpacing space between two rows on the same page.
  * @param horizontalAlignment placement of rows narrower than the content area.
+ * @param letters entries of the letter rail, in order; letters whose row does not exist are left
+ *   out. Rows need intrinsic measurements while letters are given (no `SubcomposeLayout` inside).
+ *   Whether the rail shows is decided again only when the content recomposes or the size, density
+ *   or font scale changes (page turns reuse the answer), so a row that changes its own height from
+ *   inner state, without the content recomposing, can leave that answer stale until then.
  */
 @Composable
 fun EinkPagedLayout(
@@ -101,6 +114,7 @@ fun EinkPagedLayout(
     state: EinkPagedState = rememberEinkPagedState(),
     rowSpacing: Dp = 0.dp,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    letters: List<EinkLetterRailEntry> = emptyList(),
     content: EinkPagedLayoutScope.() -> Unit,
 ) {
     val rows = buildRows(content, state, horizontalAlignment)
@@ -112,6 +126,7 @@ fun EinkPagedLayout(
         }
     }
     val multiPage = state.pageCount > 1
+    val lettersFitCache = remember { LettersFitCache() }
     SubcomposeLayout(
         modifier = modifier
             .clipToBounds()
@@ -155,15 +170,36 @@ fun EinkPagedLayout(
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val railWidth = EinkPagedRailWidth.roundToPx()
-        val contentWidth = (width - railWidth).coerceAtLeast(0)
+        val letterWidth = EinkLetterRailWidth.roundToPx()
+        val spacing = rowSpacing.roundToPx()
+        val fullWidth = (width - railWidth).coerceAtLeast(0)
+        val starts = BooleanArray(rows.size) { i -> rows[i].sectionStart }
+        val measurables = rows.map { row -> subcompose(row.slot, row.wrapped) }
+
+        // Letters whose row exists, with that row's index.
+        val rowIndex = rows.withIndex().associate { (index, row) -> row.slot to index }
+        val railLetters = letters.mapNotNull { letter ->
+            rowIndex[RowSlot(letter.section, letter.row)]?.let { letter to it }
+        }
+        val showLetters = railLetters.isNotEmpty() &&
+            lettersFitCache.get(rows, railLetters.size, width, height, density, fontScale) {
+                lettersFit(
+                    letterCount = railLetters.size,
+                    measurables = measurables,
+                    starts = starts,
+                    fullWidth = fullWidth,
+                    narrowWidth = (fullWidth - letterWidth).coerceAtLeast(0),
+                    height = height,
+                    spacing = spacing,
+                    letterHeight = letterWidth,
+                )
+            }
+        val contentWidth = if (showLetters) (fullWidth - letterWidth).coerceAtLeast(0) else fullWidth
         val rowConstraints = Constraints(maxWidth = contentWidth)
 
-        val measured = rows.map { row ->
-            subcompose(row.slot, row.wrapped).map { it.measure(rowConstraints) }
-        }
+        val measured = measurables.map { parts -> parts.map { it.measure(rowConstraints) } }
         val heights = IntArray(rows.size) { i -> measured[i].sumOf { it.height } }
-        val starts = BooleanArray(rows.size) { i -> rows[i].sectionStart }
-        val pageStarts = paginate(heights, starts, height, rowSpacing.roundToPx())
+        val pageStarts = paginate(heights, starts, height, spacing)
         val page = state.applyPagination(pageStarts, rows.map { it.slot })
 
         val rail: Placeable? = if (pageStarts.size > 1) {
@@ -179,10 +215,22 @@ fun EinkPagedLayout(
             null
         }
 
+        val letterRail: Placeable? = if (showLetters && rail != null) {
+            val letterPages = IntArray(railLetters.size) { i -> pageContaining(pageStarts, railLetters[i].second) }
+            val window = letterWindow(letterPages, page, height / letterWidth)
+            subcompose(LetterRailSlot) {
+                EinkLetterRail(
+                    letters = window.map { railLetters[it].first },
+                    onLetterSelected = { index -> state.goToPage(letterPages[window[index]]) },
+                )
+            }.first().measure(Constraints(maxWidth = letterWidth, maxHeight = height))
+        } else {
+            null
+        }
+
         layout(width, height) {
             val first = pageStarts[page]
             val end = if (page + 1 < pageStarts.size) pageStarts[page + 1] else rows.size
-            val spacing = rowSpacing.roundToPx()
             var y = 0
             var pageEmpty = true
             for (i in first until end) {
@@ -203,11 +251,77 @@ fun EinkPagedLayout(
                 }
             }
             rail?.placeRelative(width - railWidth, (height - rail.height) / 2)
+            letterRail?.placeRelative(width - railWidth - letterWidth, (height - letterRail.height) / 2)
         }
     }
 }
 
+/**
+ * Whether the letter rail shows (see [EinkPagedLayout]): at least [EINK_LETTER_RAIL_MIN_LETTERS] of
+ * the [letterCount] letters (or all, when fewer) fit [height], the rows need 2+ pages at
+ * [fullWidth], and no row that fits a page at [fullWidth] outgrows it at [narrowWidth], beside the
+ * letters. Row heights come from intrinsic measurements, since a row is measured once per pass.
+ */
+private fun lettersFit(
+    letterCount: Int,
+    measurables: List<List<Measurable>>,
+    starts: BooleanArray,
+    fullWidth: Int,
+    narrowWidth: Int,
+    height: Int,
+    spacing: Int,
+    letterHeight: Int,
+): Boolean {
+    if (letterHeight <= 0 || height / letterHeight < minOf(letterCount, EINK_LETTER_RAIL_MIN_LETTERS)) return false
+    val full = IntArray(measurables.size) { i -> measurables[i].sumOf { it.maxIntrinsicHeight(fullWidth) } }
+    if (paginate(full, starts, height, spacing).size < 2) return false
+    return measurables.indices.none { i ->
+        full[i] <= height && measurables[i].sumOf { it.maxIntrinsicHeight(narrowWidth) } > height
+    }
+}
+
+/**
+ * The last [lettersFit] answer with its inputs. A page turn measures again with the same rows and
+ * size, so it reuses the answer instead of laying out every row's text at two more widths. New rows
+ * come with a recomposition, which builds a new rows list. A plain holder, not snapshot state: it is
+ * only read and written while measuring.
+ */
+private class LettersFitCache {
+    private var rows: List<PagedRow>? = null
+    private var letterCount = -1
+    private var width = -1
+    private var height = -1
+    private var density = Float.NaN
+    private var fontScale = Float.NaN
+    private var fits = false
+
+    fun get(
+        rows: List<PagedRow>,
+        letterCount: Int,
+        width: Int,
+        height: Int,
+        density: Float,
+        fontScale: Float,
+        compute: () -> Boolean,
+    ): Boolean {
+        val same = rows === this.rows && letterCount == this.letterCount && width == this.width &&
+            height == this.height && density == this.density && fontScale == this.fontScale
+        if (!same) {
+            fits = compute()
+            this.rows = rows
+            this.letterCount = letterCount
+            this.width = width
+            this.height = height
+            this.density = density
+            this.fontScale = fontScale
+        }
+        return fits
+    }
+}
+
 private object RailSlot
+
+private object LetterRailSlot
 
 private data class RowSlot(val section: Any, val row: Any)
 

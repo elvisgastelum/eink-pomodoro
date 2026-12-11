@@ -90,4 +90,13 @@ class LabelDaoTest {
         }
         assertEquals(1, dao.observeAll().first().size)
     }
+
+    @Test
+    fun observeAllAndObserveActiveKeepCreationOrderNotNameOrder() = runTest {
+        dao.insert(label("u1", "Zeta", 1_000L))
+        dao.insert(label("u2", "alpha", 2_000L))
+        dao.insert(label("u3", "Mid", 3_000L))
+        assertEquals(listOf("Zeta", "alpha", "Mid"), dao.observeAll().first().map { it.name })
+        assertEquals(listOf("Zeta", "alpha", "Mid"), dao.observeActive().first().map { it.name })
+    }
 }
