@@ -1,10 +1,10 @@
-package com.elvisgastelum.einkpomodoro.ui.timer
+package com.elvisgastelum.einkpomodoro.ui.navigation
 
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.monogramLetters
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class HomeMenuTest {
+class UniqueMonogramsTest {
 
     @Test
     fun englishHomeLabelsGetUniqueMonograms() {

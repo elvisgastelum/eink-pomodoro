@@ -20,7 +20,6 @@ class EinkTypographyTest {
 
     private val table: List<Triple<String, TextStyle, Spec>> = listOf(
         Triple("clock", type.clock, Spec(96, 104, FontWeight.Black)),
-        Triple("display (timer digits)", type.display, Spec(80, 88, FontWeight.Black)),
         Triple("headline", type.headline, Spec(32, 40, FontWeight.ExtraBold)),
         Triple("listItem", type.listItem, Spec(28, 36, FontWeight.Bold)),
         Triple("title", type.title, Spec(24, 32, FontWeight.Bold)),

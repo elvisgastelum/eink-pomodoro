@@ -31,8 +31,8 @@ const val DEFAULT_FLASH_PHASE_MILLIS: Long = 150L
  * The flash is shown by the [FullRefreshFlash] that hosts this controller. A
  * controller must have exactly one [FullRefreshFlash] host at a time. While no
  * host is composed, [request] is dropped, never replayed when a host appears.
- * Intended callers are a session change (for example a work/break transition)
- * and a manual "clean screen" action.
+ * Callers are a session change (for example a work/break transition) and the
+ * "Refresh screen" double-tap action.
  *
  * [request] must be called on the main thread. The display check uses
  * [Display.STATE_ON] only: dozing, off and unknown states skip the flash.

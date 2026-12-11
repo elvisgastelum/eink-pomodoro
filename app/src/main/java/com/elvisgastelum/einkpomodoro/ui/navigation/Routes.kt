@@ -1,5 +1,8 @@
 package com.elvisgastelum.einkpomodoro.ui.navigation
 
+/** Test tag of every screen's title node. */
+internal const val SCREEN_TITLE_TAG = "screen_title"
+
 /** Route names of the app's screens. [TIMER] is the start destination. */
 object Routes {
     /** The timer; home and start destination once onboarding is done. */

@@ -3,7 +3,9 @@ package com.elvisgastelum.einkpomodoro.ui.settings
 import android.app.Application
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -506,6 +509,30 @@ class SettingsScreenTest {
         assertEquals(listOf<Pair<String, Any>>("doubleTap" to DoubleTapAction.OpenStats), store.calls)
         rule.pageTo(choice(R.string.settings_double_tap_open_stats)).assertIsSelected()
         rule.pageTo(choice(R.string.settings_double_tap_refresh_screen)).assertIsNotSelected()
+    }
+
+    @Test
+    fun doubleTapChoicesFormOneSelectableGroupApartFromTheOtherChoiceLists() {
+        show()
+        val group = rule.pageTo(choice(R.string.settings_double_tap_refresh_screen)).fetchSemanticsNode().parent!!
+        assertTrue(SemanticsProperties.SelectableGroup in group.config)
+        doubleTapChoices.forEach { (action, labelRes) ->
+            val option = rule.pageTo(choice(labelRes)).fetchSemanticsNode()
+            assertEquals("${str(labelRes)} sits in the shared group", group.id, option.parent?.id)
+            assertEquals(Role.RadioButton, option.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(action == DoubleTapAction.RefreshScreen, option.config.getOrNull(SemanticsProperties.Selected))
+        }
+        // Only double-tap choices are selectable directly on the pages.
+        val labels = doubleTapChoices.map { str(it.second) }
+        val members = group.children.filter { SemanticsProperties.Selected in it.config }
+            .map { it.config[SemanticsProperties.Text].joinToString() }
+        assertTrue("members: $members", members.isNotEmpty() && labels.containsAll(members))
+        // The cadence and theme choices stay in groups of their own.
+        listOf(R.string.settings_cadence_per_minute, R.string.settings_theme_light).forEach { res ->
+            val parent = rule.pageTo(choice(res)).fetchSemanticsNode().parent!!
+            assertTrue(SemanticsProperties.SelectableGroup in parent.config)
+            assertNotEquals(group.id, parent.id)
+        }
     }
 
     @Test

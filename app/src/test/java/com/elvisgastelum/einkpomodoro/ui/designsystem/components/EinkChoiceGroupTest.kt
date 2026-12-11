@@ -1,7 +1,9 @@
 package com.elvisgastelum.einkpomodoro.ui.designsystem.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -103,6 +105,42 @@ class EinkChoiceGroupTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
         )
         rule.onNodeWithText("Label").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun optionsBelongToTheOneGroup() {
+        setGroup(selected = 2L)
+        val group = rule.onNodeWithTag(groupTag).fetchSemanticsNode()
+        options.forEach { option ->
+            assertEquals(group.id, rule.onNodeWithText(option.label).fetchSemanticsNode().parent?.id)
+        }
+        val members = group.children.filter { SemanticsProperties.Selected in it.config }
+        assertEquals(options.map { it.label }, members.map { it.config[SemanticsProperties.Text].joinToString() })
+        assertEquals(listOf(false, false, true), members.map { it.config[SemanticsProperties.Selected] })
+    }
+
+    @Test
+    fun separateOptionRowsJoinTheSelectableGroupOfTheirContainer() {
+        val selections = mutableListOf<Long?>()
+        rule.setContent {
+            EinkTheme {
+                Column(Modifier.testTag(groupTag).selectableGroup()) {
+                    options.forEach { option ->
+                        EinkChoiceOption(option, selected = option.value == 1L, onSelect = { selections += it })
+                    }
+                }
+            }
+        }
+        val group = rule.onNodeWithTag(groupTag).fetchSemanticsNode()
+        options.forEach { option ->
+            val node = rule.onNodeWithText(option.label)
+            node.assert(radioButton)
+            assertEquals(group.id, node.fetchSemanticsNode().parent?.id)
+        }
+        rule.onNodeWithText("Work").assertIsSelected()
+        rule.onNodeWithText("All").assertIsNotSelected()
+        rule.onNodeWithText("Study").performClick()
+        assertEquals(listOf<Long?>(2L), selections)
     }
 
     @Test

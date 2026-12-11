@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.dp
  * @param rowSpacing space between two rows on the same page.
  * @param footer footer rows, declared like the rows of a section; null for none. Their keys only
  *   need to be unique among the footer rows.
+ * @param pagesModifier applied to the paged area (the [EinkPagedLayout]) under the notices, for
+ *   example `Modifier.selectableGroup()` so [EinkChoiceOption] rows paged one per row read as one
+ *   group. That group then spans every row of the pages, not only those options.
  * @param content the sections, as in [EinkPagedLayout].
  */
 @Composable
@@ -58,6 +61,7 @@ fun EinkPagedScaffold(
     state: EinkPagedState = rememberEinkPagedState(),
     rowSpacing: Dp = 0.dp,
     footer: (EinkPageSectionScope.() -> Unit)? = null,
+    pagesModifier: Modifier = Modifier,
     content: EinkPagedLayoutScope.() -> Unit,
 ) {
     val noticeRows = buildSlotRows(notices, ::NoticeKey)
@@ -98,7 +102,7 @@ fun EinkPagedScaffold(
         // probe; never below 0.
         val pagesHeight = (available - fixedNotices.sumOf { it.height }).coerceAtLeast(0)
         val pages = subcompose(ScaffoldSlot.Pages) {
-            EinkPagedLayout(modifier = Modifier.fillMaxSize(), state = state, rowSpacing = rowSpacing) {
+            EinkPagedLayout(modifier = Modifier.fillMaxSize().then(pagesModifier), state = state, rowSpacing = rowSpacing) {
                 val scope = PagedSlotsScope(pagedNotices, pagedFooter)
                 scope.content()
                 scope.addTo(this)

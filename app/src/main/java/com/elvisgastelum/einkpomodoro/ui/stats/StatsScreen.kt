@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +33,7 @@ import com.elvisgastelum.einkpomodoro.data.stats.focusMinutes
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceOption
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -87,7 +88,7 @@ internal fun StatsContent(
     Column(modifier = modifier.fillMaxSize().padding(EinkSpacing.lg)) {
         BasicText(
             text = stringResource(R.string.nav_title_stats),
-            modifier = Modifier.testTag(SCREEN_TITLE_TAG),
+            modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
             style = typography.headline.copy(color = content),
         )
         EinkButton(
@@ -121,8 +122,10 @@ internal fun StatsContent(
         val columnFocus = stringResource(R.string.stats_column_focus)
         val formatter = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
         val todayText = stringResource(R.string.stats_day_today)
+        // The filter options are the only selectable rows of the pages, so the one selectable group
+        // on the layout makes accessibility services read them as one set of choices.
         EinkPagedLayout(
-            modifier = Modifier.weight(1f).padding(top = EinkSpacing.lg),
+            modifier = Modifier.weight(1f).padding(top = EinkSpacing.lg).selectableGroup(),
             rowSpacing = EinkSpacing.sm,
         ) {
             section("today") {
@@ -139,11 +142,11 @@ internal fun StatsContent(
             }
             section("filter") {
                 row("header") { SectionHeader(filterHeading) }
-                // One option per row (each its own group) so a long label list flows onto extra pages.
+                // One option per row so a long label list flows onto extra pages.
                 rows(options, key = { it.value ?: "all" }) { option ->
-                    EinkChoiceGroup(
-                        options = listOf(option),
-                        selected = selectedLabelId,
+                    EinkChoiceOption(
+                        option = option,
+                        selected = option.value == selectedLabelId,
                         onSelect = onSelectLabel,
                     )
                 }
