@@ -4,7 +4,8 @@ import java.io.File
 
 /**
  * Source scanner that flags animation, ripple and Material APIs, plus animated pager and scroll
- * calls and fling/snap behaviors, which are banned on e-ink.
+ * calls, fling/snap behaviors and scrolling containers (`verticalScroll`, `horizontalScroll`, lazy
+ * lists and grids), which are banned on e-ink: screens paginate instead of scrolling.
  */
 internal object AnimationApiScanner {
 
@@ -39,6 +40,9 @@ internal object AnimationApiScanner {
         "ScrollableDefaults.flingBehavior" to Regex("""\bScrollableDefaults\s*\.\s*flingBehavior\b"""),
         "snap fling" to Regex("""\b(?:rememberSnapFlingBehavior|snapFlingBehavior|SnapFlingBehavior)\b"""),
         "decay animation spec" to Regex("""\b(?:rememberSplineBasedDecay|splineBasedDecay|exponentialDecay)\b"""),
+        "verticalScroll" to Regex("""\bverticalScroll\s*\("""),
+        "horizontalScroll" to Regex("""\bhorizontalScroll\s*\("""),
+        "Lazy list or grid" to Regex("""\bLazy\w*(?:Column|Row|Grid)\b"""),
     )
 
     fun scanText(path: String, source: String): List<Violation> {

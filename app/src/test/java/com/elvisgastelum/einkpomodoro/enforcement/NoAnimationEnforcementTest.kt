@@ -12,11 +12,11 @@ class NoAnimationEnforcementTest {
         assertTrue("No source files were scanned; the scan would pass vacuously", result.filesScanned > 0)
         assertTrue(
             buildString {
-                appendLine("Animation APIs found in main sources:")
+                appendLine("Banned animation or scrolling APIs found in main sources:")
                 result.violations.forEach {
                     appendLine("${it.path}:${it.line} [${it.rule}] ${it.text.trim()}")
                 }
-                append("Animations are banned on e-ink; only ")
+                append("Animations and scrolling are banned on e-ink, screens paginate instead; only ")
                 append(AnimationApiScanner.ALLOWLIST.joinToString())
                 append(" is allowlisted.")
             },
