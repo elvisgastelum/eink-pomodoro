@@ -235,6 +235,8 @@ class AppShellDoubleTapTest {
         rule.pageTo("Start").performTouchInput { doubleClick() }
         advance(500)
         assertTitle(R.string.nav_title_timer)
+        // A Start tapped before the labels load from the database runs once they have.
+        rule.waitUntil(10_000) { shadowOf(app).peekNextStartedService() != null }
         assertNotNull(shadowOf(app).nextStartedService)
         assertEquals(0, blackCount)
     }

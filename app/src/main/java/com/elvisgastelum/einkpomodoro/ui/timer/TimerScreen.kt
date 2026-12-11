@@ -32,9 +32,9 @@ import kotlinx.coroutines.flow.flowOf
 /**
  * The timer screen (route [Routes.TIMER]): shows the current session and sends commands to the
  * timer service. Before a work session it offers an optional label pick, and it shows a banner
- * while notifications are denied. Shortcut requests from [LocalTimerShortcuts] run through the same
- * path as the buttons once the screen has loaded. The footer names the session's label, archived
- * or not.
+ * while notifications are denied. A Start tap made while the screen is still loading, and shortcut
+ * requests from [LocalTimerShortcuts], run through the same path as the buttons once the screen has
+ * loaded. The footer names the session's label, archived or not.
  *
  * @param onOpenScreens opens the screens panel; it backs the accessibility action that lets
  *   TalkBack users, who can't swipe the panel open, reach the other screens. Null offers no action.
@@ -90,32 +90,35 @@ internal fun TimerScreen(
     // A session started elsewhere while the dialog is open makes the pick moot.
     LaunchedEffect(sessionActive) { if (sessionActive) showPick = false }
 
+    // A Start tap made before the timer state and labels have loaded; it runs once they have.
+    // Plain remember: it leaves with the screen, so it is never replayed on a later visit.
+    var startHeld by remember { mutableStateOf(false) }
+
     val handleCommand: (TimerCommand) -> Unit = { command ->
-        if (command != TimerCommand.Start) {
-            onCommand(command)
-        } else {
-            val current = state
-            val data = pickData
-            val canPick = current != null && current.session == null &&
-                current.nextPhase == Phase.WORK && data != null && data.active.isNotEmpty()
-            if (canPick) {
+        val current = state
+        val data = pickData
+        when {
+            command != TimerCommand.Start -> onCommand(command)
+            current == null || data == null -> startHeld = true
+            current.session == null && current.nextPhase == Phase.WORK && data.active.isNotEmpty() ->
                 showPick = true
-            } else {
-                // Default makes the service start with the last-used label, which it already
-                // checks against archived labels, so breaks, no labels and a still-loading
-                // list need no pick.
-                onStart(LabelChoice.Default)
-            }
+            // Default makes the service start with the last-used label, which it already checks
+            // against archived labels, so breaks and no labels need no pick.
+            else -> onStart(LabelChoice.Default)
         }
     }
 
-    // A shortcut request waits until the timer state and labels have loaded, so a still-loading
-    // label list never skips the pick; it then runs through the same path as the buttons.
+    // A held Start or a shortcut request waits until the timer state and labels have loaded, so a
+    // still-loading label list never skips the pick; it then runs through the same path as the buttons.
     val shortcuts = LocalTimerShortcuts.current
-    LaunchedEffect(shortcuts, shortcuts?.requestCount, state != null && pickData != null) {
+    LaunchedEffect(shortcuts, shortcuts?.requestCount, startHeld, state != null && pickData != null) {
         val currentState = state
-        if (shortcuts == null || currentState == null || pickData == null) return@LaunchedEffect
-        val shortcut = shortcuts.take() ?: return@LaunchedEffect
+        if (currentState == null || pickData == null) return@LaunchedEffect
+        if (startHeld) {
+            startHeld = false
+            handleCommand(TimerCommand.Start)
+        }
+        val shortcut = shortcuts?.take() ?: return@LaunchedEffect
         shortcut.commandFor(currentState)?.let(handleCommand)
     }
     // A request the screen could not run before leaving is dropped, never replayed on a later visit.
