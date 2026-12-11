@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -31,9 +32,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -108,6 +111,18 @@ class LabelsScreenTest {
         rule.waitForIdle()
     }
 
+    /** Shows the screen in a 320dp-wide box of [height] at [fontScale], as on a small phone. */
+    private fun showInBox(repository: LabelRepository = repo(), fontScale: Float = 1f, height: () -> Dp) {
+        rule.setContent {
+            EinkTheme {
+                Box(Modifier.size(320.dp, height())) {
+                    WithFontScale(fontScale) { LabelsContent(repository, navigate = { routes += it }) }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
     private fun str(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
     private val newField get() = rule.onNode(hasSetTextAction())
@@ -151,6 +166,37 @@ class LabelsScreenTest {
             rule.waitForIdle()
             page++
         }
+    }
+
+    private fun titleIsAboveField(): Boolean =
+        rule.onNodeWithTag("screen_title").getUnclippedBoundsInRoot().top < newField.getUnclippedBoundsInRoot().top
+
+    /**
+     * Pages from the first page to the last: each label row shows whole (its Archive button inside
+     * the list) on a page, and the new-label field stays displayed and focused on every page. Page
+     * steps use the list's page actions, since a short rail shows only a window of dots.
+     */
+    private fun assertEveryLabelRowShowsWhole(names: List<String>) {
+        val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
+        repeat(names.size + 1) { list.performSemanticsAction(SemanticsActions.PageUp) }
+        rule.waitForIdle()
+        val listBottom = list.getUnclippedBoundsInRoot().bottom
+        val shown = mutableSetOf<String>()
+        repeat(names.size + 1) {
+            for (name in names) {
+                val archive = hasContentDescription(str(R.string.labels_archive_cd, name))
+                if (!isPlaced(archive)) continue
+                rule.onNodeWithText(name).assertIsDisplayed()
+                rule.onNodeWithContentDescription(str(R.string.labels_rename_cd, name)).assertIsDisplayed()
+                val archiveBottom = rule.onNode(archive).assertIsDisplayed().getUnclippedBoundsInRoot().bottom
+                assertTrue("$name's row shows whole", archiveBottom <= listBottom)
+                shown += name
+            }
+            newField.assertIsDisplayed().assertIsFocused()
+            list.performSemanticsAction(SemanticsActions.PageDown)
+            rule.waitForIdle()
+        }
+        assertEquals(names.toSet(), shown)
     }
 
     private fun errorIs(text: String) = SemanticsMatcher("error is '$text'") {
@@ -356,6 +402,88 @@ class LabelsScreenTest {
         newField.assertIsDisplayed().assertIsFocused()
         newField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Draft")))
         rule.onNodeWithText(str(R.string.labels_add)).assertIsDisplayed()
+    }
+
+    @Test
+    fun largeFontWithKeyboardKeepsFieldFocusedAndShowsEveryLabelRowWhole() {
+        val names = listOf("Alpha", "Bravo", "Charlie")
+        names.forEach { seed(it) }
+        var height by mutableStateOf(470.dp)
+        showInBox(fontScale = 2f) { height }
+        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        assertTrue("the title sits fixed above the field", titleIsAboveField())
+        newField.performClick()
+        newField.performTextInput("Dr")
+        // What a 6-inch phone keeps with the keyboard open (less its 24dp status bar, 48dp navigation
+        // bar and ~270dp keyboard) at the narrowest common width: 380dp on a 360x720dp phone...
+        height = 380.dp
+        rule.waitForIdle()
+        newField.assertIsFocused()
+        newField.performTextInput("a")
+        assertFalse("the title joins the first page below the field", titleIsAboveField())
+        assertEveryLabelRowShowsWhole(names)
+        // ...and 300dp on a 360x640dp phone.
+        height = 300.dp
+        rule.waitForIdle()
+        newField.assertIsFocused()
+        newField.performTextInput("ft")
+        rule.onNodeWithText(str(R.string.labels_add)).assertIsDisplayed()
+        assertEveryLabelRowShowsWhole(names)
+        newField.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Draft")))
+    }
+
+    @Test
+    fun normalFontWithShortKeyboardHeightShowsEveryLabelRowWhole() {
+        val names = listOf("Alpha", "Bravo", "Charlie")
+        names.forEach { seed(it) }
+        showInBox { 300.dp }
+        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        newField.performClick()
+        newField.performTextInput("Draft")
+        assertFalse("the title joins the first page below the field", titleIsAboveField())
+        assertEveryLabelRowShowsWhole(names)
+    }
+
+    @Test
+    fun largeFontWriteFailureShowsBannerFromAnyPage() {
+        listOf("Alpha", "Bravo", "Charlie").forEach { seed(it) }
+        var height by mutableStateOf(300.dp)
+        showInBox(repo(FailingDao(dao)), fontScale = 2f) { height }
+        waitForDescription(R.string.labels_archive_cd, "Alpha", present = true)
+        val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
+        // With the keyboard open the header is already on the first page; with it closed the header
+        // is fixed until the banner itself moves it there.
+        for ((keyboardHeight, headerFixed) in listOf(300.dp to false, 470.dp to true)) {
+            height = keyboardHeight
+            rule.waitForIdle()
+            assertEquals(headerFixed, titleIsAboveField())
+            // A failure from the last page, then another while the banner still shows.
+            repeat(2) {
+                repeat(5) { list.performSemanticsAction(SemanticsActions.PageDown) }
+                rule.waitForIdle()
+                assertTrue(isPlaced(hasContentDescription(str(R.string.labels_archive_cd, "Charlie"))))
+                add("Work")
+                waitForText(R.string.labels_error_write, present = true)
+                rule.waitForIdle()
+                rule.onNodeWithText(str(R.string.labels_error_write)).assertIsDisplayed()
+            }
+            rule.onNodeWithText(str(R.string.labels_dismiss)).assertIsDisplayed().performClick()
+            waitForText(R.string.labels_error_write, present = false)
+        }
+    }
+
+    @Test
+    fun normalFontKeepsTitleAndBannerFixedAboveField() {
+        showInBox(repo(FailingDao(dao))) { 470.dp }
+        assertTrue("the title sits fixed above the field", titleIsAboveField())
+        add("Work")
+        waitForText(R.string.labels_error_write, present = true)
+        assertTrue("the title sits fixed above the field", titleIsAboveField())
+        assertTrue(
+            "the banner sits fixed above the field",
+            rule.onNodeWithText(str(R.string.labels_error_write)).getUnclippedBoundsInRoot().top <
+                newField.getUnclippedBoundsInRoot().top,
+        )
     }
 
     @Test
