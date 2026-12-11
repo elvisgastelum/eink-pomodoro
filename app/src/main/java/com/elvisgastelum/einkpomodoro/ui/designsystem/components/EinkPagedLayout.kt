@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 
@@ -84,7 +85,9 @@ interface EinkPageSectionScope {
  * Constraints: the layout needs a bounded width and height. Give it `Modifier.weight(1f)` under
  * fixed content or `Modifier.fillMaxSize()`, and never place it inside `verticalScroll`; otherwise
  * it throws. Section and row keys must be unique, like in a lazy list; without a key the position
- * is used.
+ * is used. The layout is as wide as the maximum width. With two or more pages it is as tall as
+ * the maximum height; with one page it is only as tall as its rows when the minimum height
+ * allows (for example `Modifier.weight(1f, fill = false)` in a dialog that wraps its content).
  *
  * ```
  * Column(Modifier.fillMaxSize()) {
@@ -228,7 +231,12 @@ fun EinkPagedLayout(
             null
         }
 
-        layout(width, height) {
+        // Two or more pages take the whole height, so the rail and page breaks stay put. One page
+        // is as tall as its rows when the minimum height allows it, so a dialog can wrap it.
+        val layoutHeight =
+            if (pageStarts.size > 1) height else constraints.constrainHeight(onePageHeight(heights, spacing))
+
+        layout(width, layoutHeight) {
             val first = pageStarts[page]
             val end = if (page + 1 < pageStarts.size) pageStarts[page + 1] else rows.size
             var y = 0
@@ -254,6 +262,15 @@ fun EinkPagedLayout(
             letterRail?.placeRelative(width - railWidth - letterWidth, (height - letterRail.height) / 2)
         }
     }
+}
+
+/**
+ * The height of rows of [heights] placed on one page [spacing] apart. Zero-height rows add no
+ * spacing, the same as when they are placed.
+ */
+private fun onePageHeight(heights: IntArray, spacing: Int): Int {
+    val shown = heights.filter { it > 0 }
+    return shown.sum() + spacing * (shown.size - 1).coerceAtLeast(0)
 }
 
 /**
