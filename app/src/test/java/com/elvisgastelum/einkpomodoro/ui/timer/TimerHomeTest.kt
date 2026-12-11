@@ -10,11 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,8 +36,17 @@ import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerSettings
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.KeyboardInputMode
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertMainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertWidthFollowsText
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.focus
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.pixelFromLeft
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
@@ -88,6 +99,7 @@ class TimerHomeTest {
         height: Dp = 480.dp,
         fontScale: Float? = null,
         settings: Settings? = Settings(),
+        keyboardMode: Boolean = false,
     ) {
         rule.setContent {
             EinkTheme {
@@ -106,7 +118,10 @@ class TimerHomeTest {
                         )
                     }
                 }
-                if (fontScale != null) WithFontScale(fontScale, body) else body()
+                val scaled: @Composable () -> Unit = {
+                    if (fontScale != null) WithFontScale(fontScale, body) else body()
+                }
+                if (keyboardMode) KeyboardInputMode(scaled) else scaled()
             }
         }
     }
@@ -330,5 +345,64 @@ class TimerHomeTest {
         rule.onNodeWithText("Start").performClick()
         assertEquals(listOf(TimerCommand.Start), commands)
         assertEquals(listOf(Routes.LABELS), navigated)
+    }
+
+    // h) button restyle (MVP-68)
+
+    @Test
+    fun idleStartRowIsMainAndOtherRowsArePlain() {
+        state = TimerState()
+        show(width = 320.dp, height = 470.dp)
+        assertMainButtonLook(rule, rule.pageTo("Start"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.pageTo("Labels"), EinkColors.Light)
+    }
+
+    @Test
+    fun runningPauseRowIsMainAndSkipAndResetArePlain() {
+        state = running()
+        show(width = 320.dp, height = 470.dp)
+        assertMainButtonLook(rule, rule.pageTo("Pause"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.pageTo("Skip"), EinkColors.Light)
+        assertPlainButtonLook(rule, rule.pageTo("Reset"), EinkColors.Light)
+    }
+
+    @Test
+    fun homeRowsFollowTheirTextAndKeepTheMinimumTouchTarget() {
+        state = TimerState()
+        show(width = 320.dp, height = 470.dp)
+        listOf("Start", "Labels").forEach {
+            val row = rule.pageTo(it)
+            // start 4 dp + monogram + 12 dp gap + text + end 16 dp
+            assertWidthFollowsText(
+                rule,
+                row,
+                extra = EinkSize.monogram + EinkSpacing.md + EinkSpacing.xs + EinkSpacing.lg,
+            )
+            row.assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    // The monogram ring is 2 dp at rest and 4 dp while the row is focused; 3 dp from the circle's
+    // left extreme (4 dp row padding + 3 dp) is outside the rest ring and inside the focused one.
+    private val ringProbe = 4.dp + 3.dp
+
+    @Test
+    fun focusThickensTheRingOfTheFilledStartRow() {
+        state = TimerState()
+        show(width = 320.dp, height = 470.dp, keyboardMode = true)
+        val row = rule.pageTo("Start")
+        assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, row, ringProbe))
+        row.focus(rule)
+        assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, row, ringProbe))
+    }
+
+    @Test
+    fun focusThickensTheRingOfAPlainRow() {
+        state = TimerState()
+        show(width = 320.dp, height = 470.dp, keyboardMode = true)
+        val row = rule.pageTo("Labels")
+        assertEquals(EinkColors.Light.background.toArgb(), pixelFromLeft(rule, row, ringProbe))
+        row.focus(rule)
+        assertEquals(EinkColors.Light.content.toArgb(), pixelFromLeft(rule, row, ringProbe))
     }
 }

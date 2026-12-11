@@ -32,6 +32,9 @@ import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.permissions.FullScreenIntentShadow
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EINK_PAGE_RAIL_TAG
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertMainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.startRouteFor
@@ -300,5 +303,23 @@ class OnboardingScreenTest {
         rule.onNodeWithText("Permitir notificaciones").assertIsDisplayed()
         rule.onNodeWithText("Omitir").assertIsDisplayed()
         rule.onNodeWithText("Paso 1 de 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun grantedStepNextLooksMain() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        show()
+        assertMainButtonLook(rule, rule.onNodeWithText(str(R.string.onboarding_next)), EinkColors.Light)
+    }
+
+    @Test
+    fun notGrantedStepPrimaryLooksMainAndSkipLooksPlain() {
+        show()
+        assertMainButtonLook(
+            rule,
+            rule.onNodeWithText(str(R.string.onboarding_allow_notifications)),
+            EinkColors.Light,
+        )
+        assertPlainButtonLook(rule, rule.onNodeWithText(str(R.string.onboarding_skip)), EinkColors.Light)
     }
 }

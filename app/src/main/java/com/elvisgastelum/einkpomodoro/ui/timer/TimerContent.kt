@@ -39,6 +39,7 @@ import com.elvisgastelum.einkpomodoro.domain.clock.Clock
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButtonStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedScaffold
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedState
@@ -69,6 +70,9 @@ private const val MIN_DIGIT_SP = 32
 // Sentinels for the last session key seen by the flash effect.
 private const val KEY_NOT_SEEN = "\u0000not-seen"
 private const val KEY_IDLE = "\u0000idle"
+
+// Key of the Start, Pause or Resume row, the timer's main action.
+private const val PRIMARY_KEY = "primary"
 
 private class HomeMenuItem(
     val key: String,
@@ -156,13 +160,13 @@ internal fun TimerContent(
     val letters = remember(texts) { uniqueMonograms(texts) }
     val menuItems = buildList {
         if (loaded && run == null) {
-            add(HomeMenuItem("primary", R.string.timer_start) { onCommand(TimerCommand.Start) })
+            add(HomeMenuItem(PRIMARY_KEY, R.string.timer_start) { onCommand(TimerCommand.Start) })
         }
         if (loaded && run is RunState.Running) {
-            add(HomeMenuItem("primary", R.string.timer_pause) { onCommand(TimerCommand.Pause) })
+            add(HomeMenuItem(PRIMARY_KEY, R.string.timer_pause) { onCommand(TimerCommand.Pause) })
         }
         if (loaded && run is RunState.Paused) {
-            add(HomeMenuItem("primary", R.string.timer_resume) { onCommand(TimerCommand.Resume) })
+            add(HomeMenuItem(PRIMARY_KEY, R.string.timer_resume) { onCommand(TimerCommand.Resume) })
         }
         if (loaded && run != null) {
             add(HomeMenuItem("skip", R.string.timer_skip) { onCommand(TimerCommand.Skip) })
@@ -250,6 +254,8 @@ private fun MenuRow(item: HomeMenuItem, letters: List<String>) {
         text = stringResource(item.textRes),
         letters = letters[MENU_TEXTS.indexOf(item.textRes)],
         onClick = item.onClick,
+        // Start, Pause or Resume is the screen's one main action.
+        style = if (item.key == PRIMARY_KEY) EinkButtonStyle.Main else EinkButtonStyle.Plain,
     )
 }
 

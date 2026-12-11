@@ -36,6 +36,9 @@ import com.elvisgastelum.einkpomodoro.permissions.AppPermission
 import com.elvisgastelum.einkpomodoro.permissions.PermissionState
 import com.elvisgastelum.einkpomodoro.permissions.PermissionStatus
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.WithFontScale
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertPlainButtonLook
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.assertWidthFollowsText
+import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkColors
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
@@ -511,4 +514,12 @@ class SettingsScreenTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String) =
         onAllNodes(hasText(text)).fetchSemanticsNodes().size
+
+    @Test
+    fun backToTimerLooksPlainAndFollowsItsText() {
+        show()
+        val back = rule.onNodeWithText(str(R.string.nav_back_to_timer))
+        assertPlainButtonLook(rule, back, EinkColors.Light)
+        assertWidthFollowsText(rule, back)
+    }
 }

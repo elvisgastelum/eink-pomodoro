@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.Dp
 import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkMonogram
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.einkBorder
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSize
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -130,8 +129,9 @@ internal fun ScreensPanel(
 
 /**
  * One panel row as wide as its content: a decorative monogram of [letters] and [title], with one
- * click target of at least [EinkSize.minTouchTarget] height. When [current], the title is
- * underlined and the row is announced as selected.
+ * click target of at least [EinkSize.minTouchTarget] height. Like a plain button it has no outline:
+ * focus thickens the monogram's ring. When [current], the title is underlined and the row is
+ * announced as selected.
  */
 @Composable
 private fun ScreensPanelRow(
@@ -146,7 +146,6 @@ private fun ScreensPanelRow(
         modifier = Modifier
             .testTag(screensPanelRowTag(route))
             .defaultMinSize(minHeight = EinkSize.minTouchTarget)
-            .einkBorder(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -158,7 +157,7 @@ private fun ScreensPanelRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(EinkSpacing.md),
     ) {
-        EinkMonogram(label = title, letters = letters)
+        EinkMonogram(label = title, letters = letters, interactionSource = interactionSource)
         BasicText(
             text = title,
             style = EinkTheme.typography.listItem.copy(

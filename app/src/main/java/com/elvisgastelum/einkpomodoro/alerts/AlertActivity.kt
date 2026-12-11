@@ -23,6 +23,7 @@ import com.elvisgastelum.einkpomodoro.R
 import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.service.TimerBroadcasts
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButtonStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.layout.SafeAreaInsets
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
@@ -73,7 +74,11 @@ class AlertActivity : ComponentActivity() {
                             textAlign = TextAlign.Center,
                         ),
                     )
-                    EinkButton(text = stringResource(R.string.alert_dismiss), onClick = ::dismiss)
+                    EinkButton(
+                        text = stringResource(R.string.alert_dismiss),
+                        onClick = ::dismiss,
+                        style = EinkButtonStyle.Main,
+                    )
                 }
             }
         }
