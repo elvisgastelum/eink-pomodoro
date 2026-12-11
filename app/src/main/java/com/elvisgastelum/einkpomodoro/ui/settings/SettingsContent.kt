@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -41,6 +42,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkBanner
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceOption
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRow
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRowStyle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayoutScope
@@ -118,6 +120,9 @@ internal fun SettingsContent(
     EinkPagedScaffold(
         modifier = Modifier.fillMaxSize().padding(EinkSpacing.lg),
         rowSpacing = EinkSpacing.md,
+        // The double-tap options are the only selectable rows directly on the pages (the cadence and
+        // theme groups are groups of their own), so this one group reads them as one set of choices.
+        pagesModifier = Modifier.selectableGroup(),
         notices = {
             if (writeFailed) {
                 row("writeFailed") {
@@ -280,11 +285,11 @@ private fun EinkPagedLayoutScope.doubleTapSection(
     section("doubleTap") {
         row("heading") { Heading(stringResource(R.string.settings_double_tap_heading)) }
         // One paged row per choice, so at large font sizes the choices flow onto the next page
-        // instead of one tall group being clipped.
+        // instead of one tall group being clipped. The pages hold their selectable group.
         rows(DoubleTapAction.entries, key = { it.key }) { action ->
-            EinkChoiceGroup(
-                options = listOf(EinkChoice(action, stringResource(doubleTapLabel(action)))),
-                selected = settings.doubleTapAction,
+            EinkChoiceOption(
+                option = EinkChoice(action, stringResource(doubleTapLabel(action))),
+                selected = action == settings.doubleTapAction,
                 onSelect = { write { setDoubleTapAction(it) } },
             )
         }
