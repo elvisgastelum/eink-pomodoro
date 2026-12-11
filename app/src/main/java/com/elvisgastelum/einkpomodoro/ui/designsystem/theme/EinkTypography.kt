@@ -33,8 +33,6 @@ data class EinkTypography(
     val button: TextStyle,
     val title: TextStyle,
     val headline: TextStyle,
-    /** Timer digits on the current timer screen. */
-    val display: TextStyle,
     /**
      * inkOS big bold clock for the home-style layouts (the time, or the running timer on the inkOS
      * timer home); the largest style on a screen.
@@ -53,8 +51,7 @@ data class EinkTypography(
     val monogram: TextStyle,
 ) {
     val all: List<TextStyle> get() = listOf(
-        caption, body, button, title, headline, display, clock, meta, sectionHeader, listItem,
-        monogram,
+        caption, body, button, title, headline, clock, meta, sectionHeader, listItem, monogram,
     )
 
     companion object {
@@ -71,7 +68,6 @@ data class EinkTypography(
             button = inter(size = 20, lineHeight = 28, weight = FontWeight.Bold),
             title = inter(size = 24, lineHeight = 32, weight = FontWeight.Bold),
             headline = inter(size = 32, lineHeight = 40, weight = FontWeight.ExtraBold),
-            display = inter(size = 80, lineHeight = 88, weight = FontWeight.Black),
             clock = inter(size = 96, lineHeight = 104, weight = FontWeight.Black),
             meta = inter(size = 20, lineHeight = 24, weight = FontWeight.SemiBold),
             sectionHeader = inter(size = 16, lineHeight = 20, weight = FontWeight.Bold)
