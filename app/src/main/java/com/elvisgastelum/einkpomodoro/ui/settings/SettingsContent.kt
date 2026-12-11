@@ -53,6 +53,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
+import com.elvisgastelum.einkpomodoro.ui.navigation.openScreensAction
 import java.io.IOException
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
@@ -74,6 +75,7 @@ internal fun SettingsContent(
     hasVibrator: Boolean,
     navigate: (String) -> Unit,
     dataTransfer: DataTransfer? = null,
+    onOpenScreens: (() -> Unit)? = null,
 ) {
     val settingsFlow = remember(store) { store.settings }
     val settings by settingsFlow.collectAsState(initial = null)
@@ -146,13 +148,19 @@ internal fun SettingsContent(
         },
     ) {
         val current = settings
-        timerSection(current, navigate, ::write)
+        timerSection(current, navigate, ::write, onOpenScreens)
         if (current != null) {
-            displaySection(current, ::write)
-            doubleTapSection(current, ::write)
-            alertsSection(current, hasVibrator, ::write)
-            permissionsSection(permissionStatus, permissionStates, context, onOpenFailed = { openFailed = true })
-            if (dataRows != null) dataSection(dataRows)
+            displaySection(current, ::write, onOpenScreens)
+            doubleTapSection(current, ::write, onOpenScreens)
+            alertsSection(current, hasVibrator, ::write, onOpenScreens)
+            permissionsSection(
+                permissionStatus,
+                permissionStates,
+                context,
+                onOpenFailed = { openFailed = true },
+                onOpenScreens = onOpenScreens,
+            )
+            if (dataRows != null) dataSection(dataRows, onOpenScreens)
         }
     }
 }
@@ -176,12 +184,14 @@ private fun EinkPagedLayoutScope.timerSection(
     settings: Settings?,
     navigate: (String) -> Unit,
     write: (suspend SettingsStore.() -> Unit) -> Unit,
+    onOpenScreens: (() -> Unit)?,
 ) {
     section("timer") {
         row("title") {
             BasicText(
                 text = stringResource(R.string.nav_title_settings),
-                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() }
+                    .openScreensAction(stringResource(R.string.nav_panel_title), onOpenScreens),
                 style = EinkTheme.typography.headline.copy(color = EinkTheme.colors.content),
             )
         }
@@ -198,7 +208,7 @@ private fun EinkPagedLayoutScope.timerSection(
             )
         }
         if (settings != null) {
-            row("heading") { Heading(stringResource(R.string.settings_timer_heading)) }
+            row("heading") { Heading(stringResource(R.string.settings_timer_heading), onOpenScreens) }
             row("work") {
                 DurationStepper(R.string.settings_work_label, settings.workMinutes, MAX_WORK_MINUTES) {
                     write { setWorkMinutes(it) }
@@ -242,9 +252,10 @@ private fun DurationStepper(labelRes: Int, value: Int, max: Int, onValueChange: 
 private fun EinkPagedLayoutScope.displaySection(
     settings: Settings,
     write: (suspend SettingsStore.() -> Unit) -> Unit,
+    onOpenScreens: (() -> Unit)?,
 ) {
     section("display") {
-        row("heading") { Heading(stringResource(R.string.settings_display_heading)) }
+        row("heading") { Heading(stringResource(R.string.settings_display_heading), onOpenScreens) }
         row("cadence") {
             EinkChoiceGroup(
                 options = listOf(
@@ -281,9 +292,10 @@ private fun EinkPagedLayoutScope.displaySection(
 private fun EinkPagedLayoutScope.doubleTapSection(
     settings: Settings,
     write: (suspend SettingsStore.() -> Unit) -> Unit,
+    onOpenScreens: (() -> Unit)?,
 ) {
     section("doubleTap") {
-        row("heading") { Heading(stringResource(R.string.settings_double_tap_heading)) }
+        row("heading") { Heading(stringResource(R.string.settings_double_tap_heading), onOpenScreens) }
         // One paged row per choice, so at large font sizes the choices flow onto the next page
         // instead of one tall group being clipped. The pages hold their selectable group.
         rows(DoubleTapAction.entries, key = { it.key }) { action ->
@@ -310,9 +322,10 @@ private fun EinkPagedLayoutScope.alertsSection(
     settings: Settings,
     hasVibrator: Boolean,
     write: (suspend SettingsStore.() -> Unit) -> Unit,
+    onOpenScreens: (() -> Unit)?,
 ) {
     section("alerts") {
-        row("heading") { Heading(stringResource(R.string.settings_alerts_heading)) }
+        row("heading") { Heading(stringResource(R.string.settings_alerts_heading), onOpenScreens) }
         row("sound") {
             EinkToggle(
                 checked = settings.soundEnabled,
@@ -351,9 +364,10 @@ private fun EinkPagedLayoutScope.permissionsSection(
     states: Map<AppPermission, PermissionState>,
     context: Context,
     onOpenFailed: () -> Unit,
+    onOpenScreens: (() -> Unit)?,
 ) {
     section("permissions") {
-        row("heading") { Heading(stringResource(R.string.settings_permissions_heading)) }
+        row("heading") { Heading(stringResource(R.string.settings_permissions_heading), onOpenScreens) }
         rows(AppPermission.entries.filter { permissionStatus.isApplicable(it) }, key = { it.name }) { permission ->
             EinkListRow(
                 title = stringResource(permissionName(permission)),
@@ -371,9 +385,9 @@ private fun EinkPagedLayoutScope.permissionsSection(
     }
 }
 
-private fun EinkPagedLayoutScope.dataSection(dataRows: DataTransferRows) {
+private fun EinkPagedLayoutScope.dataSection(dataRows: DataTransferRows, onOpenScreens: (() -> Unit)?) {
     section("data") {
-        row("heading") { Heading(stringResource(R.string.portability_heading)) }
+        row("heading") { Heading(stringResource(R.string.portability_heading), onOpenScreens) }
         row("export") {
             val busy = dataRows.busy
             EinkListRow(
@@ -518,11 +532,17 @@ private fun permissionName(permission: AppPermission): Int = when (permission) {
     AppPermission.BATTERY_OPTIMIZATION -> R.string.settings_permission_battery
 }
 
+/**
+ * A section heading. Each section starts a page, so the heading also carries the screens panel's
+ * "Go to" accessibility action (see [openScreensAction]): TalkBack can open the panel from every
+ * section, not only from the screen title on the first page.
+ */
 @Composable
-private fun Heading(text: String) {
+private fun Heading(text: String, onOpenScreens: (() -> Unit)?) {
     BasicText(
         text = text,
-        modifier = Modifier.semantics { heading() },
+        modifier = Modifier.semantics { heading() }
+            .openScreensAction(stringResource(R.string.nav_panel_title), onOpenScreens),
         style = EinkTheme.typography.title.copy(color = EinkTheme.colors.content),
     )
 }

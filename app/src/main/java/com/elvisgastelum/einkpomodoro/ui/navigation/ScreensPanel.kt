@@ -35,7 +35,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -215,16 +217,30 @@ internal fun Modifier.screensPanelSwipe(open: MutableState<Boolean>): Modifier =
     }
 
 /**
- * Toggles [open] when the Menu key is released: the keyboard and D-pad way to open and close the
+ * Toggles [open] when the Menu key is released: a keyboard and D-pad way to open and close the
  * panel, since the swipe needs a touch screen. Compose sends a key to the focused node and then to
  * its ancestors, so it reaches this once focus is anywhere inside; the Menu key's down and up are
- * both consumed.
+ * both consumed. With nothing focused the key reaches the Activity instead, whose
+ * [ScreensPanelKeyRouter] handles it and Ctrl+G, the binding for keyboards without a Menu key.
  */
 internal fun Modifier.screensPanelMenuKey(open: MutableState<Boolean>): Modifier =
     onKeyEvent { event ->
         if (event.key != Key.Menu) return@onKeyEvent false
         if (event.type == KeyEventType.KeyUp) open.value = !open.value
         true
+    }
+
+/**
+ * Adds the accessibility action [label], the panel's title ("Go to"), that calls [onOpenScreens], or
+ * nothing when [onOpenScreens] is null. TalkBack can't perform the swipe that opens the panel, so
+ * every screen in [SCREENS_PANEL_ROUTES] puts this action on its title; paged Settings also puts it
+ * on each section heading, since each section starts a page.
+ */
+internal fun Modifier.openScreensAction(label: String, onOpenScreens: (() -> Unit)?): Modifier =
+    if (onOpenScreens == null) {
+        this
+    } else {
+        semantics { customActions = listOf(CustomAccessibilityAction(label) { onOpenScreens(); true }) }
     }
 
 /**

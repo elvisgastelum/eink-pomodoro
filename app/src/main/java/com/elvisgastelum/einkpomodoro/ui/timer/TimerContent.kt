@@ -25,10 +25,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +51,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
+import com.elvisgastelum.einkpomodoro.ui.navigation.openScreensAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -224,17 +223,6 @@ internal fun TimerContent(
         }
     }
 }
-
-/**
- * Adds the accessibility action [label] (the panel's title) that calls [onOpenScreens], or nothing
- * when [onOpenScreens] is null.
- */
-private fun Modifier.openScreensAction(label: String, onOpenScreens: (() -> Unit)?): Modifier =
-    if (onOpenScreens == null) {
-        this
-    } else {
-        semantics { customActions = listOf(CustomAccessibilityAction(label) { onOpenScreens(); true }) }
-    }
 
 /**
  * The remaining time in the inkOS clock style. Its size stops growing above

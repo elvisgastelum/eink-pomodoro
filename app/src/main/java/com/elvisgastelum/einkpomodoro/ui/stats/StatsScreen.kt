@@ -39,15 +39,19 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import com.elvisgastelum.einkpomodoro.ui.navigation.Routes
 import com.elvisgastelum.einkpomodoro.ui.navigation.SCREEN_TITLE_TAG
+import com.elvisgastelum.einkpomodoro.ui.navigation.openScreensAction
 import java.time.format.DateTimeFormatter
 
 /**
  * The stats screen (route [Routes.STATS]): today's totals, a label filter and a table of the
  * last seven days. A selected label that no longer exists falls back to all labels.
+ *
+ * @param onOpenScreens opens the screens panel; it backs the title's "Go to" accessibility action.
+ *   Null offers no action.
  */
 @Composable
-fun StatsScreen(container: AppContainer, navigate: (route: String) -> Unit) {
-    StatsScreen(remember(container) { statsRepository(container) }, navigate)
+fun StatsScreen(container: AppContainer, onOpenScreens: (() -> Unit)? = null, navigate: (route: String) -> Unit) {
+    StatsScreen(remember(container) { statsRepository(container) }, onOpenScreens, navigate)
 }
 
 /**
@@ -55,7 +59,11 @@ fun StatsScreen(container: AppContainer, navigate: (route: String) -> Unit) {
  * recreation and falls back to all labels when the selected one disappears.
  */
 @Composable
-internal fun StatsScreen(repository: StatsRepository, navigate: (route: String) -> Unit) {
+internal fun StatsScreen(
+    repository: StatsRepository,
+    onOpenScreens: (() -> Unit)? = null,
+    navigate: (route: String) -> Unit,
+) {
     var labelId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snapshot by remember(repository, labelId) { repository.observe(labelId) }.collectAsState(initial = null)
     val labels = snapshot?.labels
@@ -67,6 +75,7 @@ internal fun StatsScreen(repository: StatsRepository, navigate: (route: String) 
         selectedLabelId = labelId,
         onSelectLabel = { labelId = it },
         onBack = { navigate(Routes.TIMER) },
+        onOpenScreens = onOpenScreens,
     )
 }
 
@@ -82,13 +91,16 @@ internal fun StatsContent(
     onSelectLabel: (Long?) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenScreens: (() -> Unit)? = null,
 ) {
     val content = EinkTheme.colors.content
     val typography = EinkTheme.typography
     Column(modifier = modifier.fillMaxSize().padding(EinkSpacing.lg)) {
         BasicText(
             text = stringResource(R.string.nav_title_stats),
-            modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+            modifier = Modifier.testTag(SCREEN_TITLE_TAG)
+                .semantics { heading() }
+                .openScreensAction(stringResource(R.string.nav_panel_title), onOpenScreens),
             style = typography.headline.copy(color = content),
         )
         EinkButton(
