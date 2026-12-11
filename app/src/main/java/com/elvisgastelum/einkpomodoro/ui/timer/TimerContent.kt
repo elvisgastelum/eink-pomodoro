@@ -2,7 +2,6 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -31,7 +29,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -43,7 +40,7 @@ import com.elvisgastelum.einkpomodoro.domain.timer.Phase
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkDialog
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedScaffold
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.rememberEinkPagedState
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.LocalRefreshController
@@ -97,8 +94,9 @@ private val MENU_TEXTS = listOf(
  * scrolls. The first page holds the title, the clock, the date and battery line and the menu rows;
  * rows that do not fit flow onto more pages. [notices] sit fixed above the pages so they stay
  * visible on every page, unless they would take more than half of the height left for notices and
- * pages; then they are the first row of the first page. The phase, status and label sit in a fixed footer under the pages. A
- * session change brings the user back to the first page.
+ * pages; then they are the first row of the first page ([EinkPagedScaffold] holds this rule). The
+ * phase, status and label sit in a fixed footer under the pages. A session change brings the user
+ * back to the first page.
  *
  * @param state the timer state, or null while it loads.
  * @param settings the settings, or null while they load. The clock, the timer rows and the footer
@@ -180,88 +178,51 @@ internal fun TimerContent(
         }
     }
 
-    Column(
+    EinkPagedScaffold(
         modifier = modifier
             .fillMaxSize()
             .background(EinkTheme.colors.background)
             .padding(EinkSpacing.lg),
+        state = pagedState,
+        rowSpacing = EinkSpacing.xs,
+        notices = { row("notices") { Column(Modifier.fillMaxWidth()) { notices() } } },
+        footer = if (state != null && settings != null) {
+            { HomeFooter(state, labelName) }
+        } else {
+            null
+        },
     ) {
-        // One layout pass: the notices are measured first, then they either sit fixed above the
-        // pages or join the first page, so the pages keep their height and nothing re-lays out.
-        SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-            val width = constraints.maxWidth
-            val footer = if (state != null && settings != null) {
-                subcompose("footer") { Box { HomeFooter(state, labelName) } }
-                    .map { it.measure(Constraints(maxWidth = width)) }
-            } else {
-                emptyList()
+        section("home") {
+            row("title") {
+                BasicText(
+                    text = stringResource(R.string.nav_title_timer),
+                    modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
+                    style = typography.meta.copy(color = content),
+                )
             }
-            val footerHeight = footer.sumOf { it.height }
-            val available = (constraints.maxHeight - footerHeight).coerceAtLeast(0)
-            // The probe only measures: it is never placed and hidden from semantics.
-            val noticesHeight = subcompose("notices_probe") {
-                Column(Modifier.clearAndSetSemantics { }) { notices() }
-            }.sumOf { it.measure(Constraints(maxWidth = width)).height }
-            val fixed = noticesHeight * 2 <= available
-            val fixedNotices = if (fixed && noticesHeight > 0) {
-                subcompose("notices") { Column { notices() } }
-                    .map { it.measure(Constraints(maxWidth = width)) }
-            } else {
-                emptyList()
+            if (readoutState != null) {
+                row("clock") { ClockDigits(readoutState.value, cadence) }
             }
-            val noticesInPages = !fixed
-            // The placed copy's height, so the footer stays on screen even if it ever differs
-            // from the probe; never below 0.
-            val pagesHeight = (available - fixedNotices.sumOf { it.height }).coerceAtLeast(0)
-            val pages = subcompose("pages") {
-                EinkPagedLayout(
-                    modifier = Modifier.fillMaxSize(),
-                    state = pagedState,
-                    rowSpacing = EinkSpacing.xs,
-                ) {
-                    section("home") {
-                        if (noticesInPages) {
-                            row("notices") { Column(Modifier.fillMaxWidth()) { notices() } }
-                        }
-                        row("title") {
-                            BasicText(
-                                text = stringResource(R.string.nav_title_timer),
-                                modifier = Modifier.testTag(SCREEN_TITLE_TAG).semantics { heading() },
-                                style = typography.meta.copy(color = content),
-                            )
-                        }
-                        if (readoutState != null) {
-                            row("clock") { ClockDigits(readoutState.value, cadence) }
-                        }
-                        if (readoutState != null && cadence == DisplayCadence.PerMinute &&
-                            readoutState.value.lastMinute
-                        ) {
-                            row("last_minute") {
-                                BasicText(
-                                    text = stringResource(R.string.timer_last_minute),
-                                    modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
-                                    style = typography.meta.copy(color = content),
-                                )
-                            }
-                        }
-                        row("meta") {
-                            BasicText(
-                                text = meta,
-                                modifier = Modifier.padding(bottom = EinkSpacing.md),
-                                style = typography.meta.copy(color = content),
-                            )
-                        }
-                        rows(menuItems, key = { it.key }) { item -> MenuRow(item, letters) }
-                        rows(utilityItems, key = { it.key }) { item -> MenuRow(item, letters) }
-                    }
+            if (readoutState != null && cadence == DisplayCadence.PerMinute &&
+                readoutState.value.lastMinute
+            ) {
+                row("last_minute") {
+                    BasicText(
+                        text = stringResource(R.string.timer_last_minute),
+                        modifier = Modifier.testTag(TIMER_LAST_MINUTE_TAG),
+                        style = typography.meta.copy(color = content),
+                    )
                 }
-            }.map { it.measure(Constraints.fixed(width, pagesHeight)) }
-            layout(width, constraints.maxHeight) {
-                var y = 0
-                fixedNotices.forEach { it.placeRelative(0, y); y += it.height }
-                pages.forEach { it.placeRelative(0, y); y += it.height }
-                footer.forEach { it.placeRelative(0, y); y += it.height }
             }
+            row("meta") {
+                BasicText(
+                    text = meta,
+                    modifier = Modifier.padding(bottom = EinkSpacing.md),
+                    style = typography.meta.copy(color = content),
+                )
+            }
+            rows(menuItems, key = { it.key }) { item -> MenuRow(item, letters) }
+            rows(utilityItems, key = { it.key }) { item -> MenuRow(item, letters) }
         }
     }
 

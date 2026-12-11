@@ -4,9 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -44,8 +42,8 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkButton
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoice
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkChoiceGroup
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkListRow
-import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayout
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedLayoutScope
+import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkPagedScaffold
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkStepper
 import com.elvisgastelum.einkpomodoro.ui.designsystem.components.EinkToggle
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkSpacing
@@ -63,7 +61,8 @@ private const val MAX_INTERVAL = 12
 
 /**
  * The settings screen body: edits [store], shows [permissionStatus] and opens its system screens.
- * The screen is paged: each section starts a page, and the banners stay above the pages.
+ * The screen is paged: each section starts a page. The banners stay fixed above the pages while
+ * they take at most half of the height; otherwise they are the first rows of the first page.
  */
 @Composable
 internal fun SettingsContent(
@@ -112,47 +111,59 @@ internal fun SettingsContent(
         null
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Banners sit above the pages so a failure is always visible.
-        if (writeFailed) {
-            EinkBanner(
-                message = stringResource(R.string.settings_error_write),
-                modifier = Modifier.padding(start = EinkSpacing.lg, top = EinkSpacing.lg, end = EinkSpacing.lg),
-                actionLabel = stringResource(R.string.settings_dismiss),
-                onAction = { writeFailed = false },
-            )
-        }
-        if (openFailed) {
-            EinkBanner(
-                message = stringResource(R.string.settings_error_open),
-                modifier = Modifier.padding(start = EinkSpacing.lg, top = EinkSpacing.lg, end = EinkSpacing.lg),
-                actionLabel = stringResource(R.string.settings_dismiss),
-                onAction = { openFailed = false },
-            )
-        }
-        transferMessage?.let { message ->
-            EinkBanner(
-                message = message,
-                modifier = Modifier.padding(start = EinkSpacing.lg, top = EinkSpacing.lg, end = EinkSpacing.lg),
-                actionLabel = stringResource(R.string.portability_dismiss),
-                onAction = { transferMessage = null },
-            )
-        }
-        EinkPagedLayout(
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(EinkSpacing.lg),
-            rowSpacing = EinkSpacing.md,
-        ) {
-            val current = settings
-            timerSection(current, navigate, ::write)
-            if (current != null) {
-                displaySection(current, ::write)
-                doubleTapSection(current, ::write)
-                alertsSection(current, hasVibrator, ::write)
-                permissionsSection(permissionStatus, permissionStates, context, onOpenFailed = { openFailed = true })
-                if (dataRows != null) dataSection(dataRows)
+    // The banners sit fixed above the pages so a failure stays visible on every page, unless they
+    // would take more than half of the height; then each is its own row at the top of the first
+    // page, so they never crowd out the settings. They are composed twice, so they stay stateless.
+    EinkPagedScaffold(
+        modifier = Modifier.fillMaxSize().padding(EinkSpacing.lg),
+        rowSpacing = EinkSpacing.md,
+        notices = {
+            if (writeFailed) {
+                row("writeFailed") {
+                    SettingsBanner(stringResource(R.string.settings_error_write), onDismiss = { writeFailed = false })
+                }
             }
+            if (openFailed) {
+                row("openFailed") {
+                    SettingsBanner(stringResource(R.string.settings_error_open), onDismiss = { openFailed = false })
+                }
+            }
+            transferMessage?.let { message ->
+                row("transfer") {
+                    SettingsBanner(
+                        message = message,
+                        dismissLabel = stringResource(R.string.portability_dismiss),
+                        onDismiss = { transferMessage = null },
+                    )
+                }
+            }
+        },
+    ) {
+        val current = settings
+        timerSection(current, navigate, ::write)
+        if (current != null) {
+            displaySection(current, ::write)
+            doubleTapSection(current, ::write)
+            alertsSection(current, hasVibrator, ::write)
+            permissionsSection(permissionStatus, permissionStates, context, onOpenFailed = { openFailed = true })
+            if (dataRows != null) dataSection(dataRows)
         }
     }
+}
+
+/** A dismissible banner; its bottom padding is the gap to the next banner or to the pages. */
+@Composable
+private fun SettingsBanner(
+    message: String,
+    dismissLabel: String = stringResource(R.string.settings_dismiss),
+    onDismiss: () -> Unit,
+) {
+    EinkBanner(
+        message = message,
+        modifier = Modifier.padding(bottom = EinkSpacing.lg),
+        actionLabel = dismissLabel,
+        onAction = onDismiss,
+    )
 }
 
 private fun EinkPagedLayoutScope.timerSection(

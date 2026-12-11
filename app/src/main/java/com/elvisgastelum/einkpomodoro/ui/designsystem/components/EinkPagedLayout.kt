@@ -46,9 +46,9 @@ interface EinkPageSectionScope {
 
 /**
  * Container that paginates instead of scrolling: it splits its content into pages that fit the
- * available height and shows one page at a time. Fits onboarding steps, settings (with banners
- * fixed above), labels (pages re-measure when the keyboard shrinks the height), stats sections and
- * the timer home.
+ * available height and shows one page at a time. Fits onboarding steps, labels (pages re-measure
+ * when the keyboard shrinks the height) and stats sections; settings and the timer home use it
+ * through [EinkPagedScaffold], which adds notices above the pages and a fixed footer under them.
  *
  * Rules:
  * - Every [EinkPagedLayoutScope.section] starts a new page; rows of a section that don't fit flow
