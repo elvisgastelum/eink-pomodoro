@@ -6,7 +6,12 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -62,8 +67,21 @@ fun AppShell(container: AppContainer) {
 }
 
 /**
+ * The insets no screen content or touch target may sit under: the status and navigation bars and
+ * any display cutout.
+ */
+private val SafeAreaInsets: WindowInsets
+    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+/**
  * The shell for loaded [settings]; [keepScreenOn] is applied to the window. It hosts the one
  * app-wide full-refresh flash and runs [Settings.doubleTapAction] on a double tap on empty space.
+ *
+ * The app draws edge to edge: the background fills the whole window, and the full-refresh flash
+ * covers it all, while every screen and the double-tap area are padded once, here, by
+ * [SafeAreaInsets]. That padding consumes those insets, so a screen's `imePadding` adds only the
+ * part of the keyboard above the navigation bar. Dialogs are separate windows that keep the
+ * platform's default fit inside the system bars and cutout.
  *
  * @param refreshController the app-wide flash controller; tests pass their own.
  */
@@ -93,7 +111,8 @@ fun AppShellContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(EinkTheme.colors.background)
-                        .testTag(APP_SHELL_TAG),
+                        .testTag(APP_SHELL_TAG)
+                        .windowInsetsPadding(SafeAreaInsets),
                 ) {
                     when (navigator.current) {
                         Routes.TIMER -> TimerScreen(container, navigator::navigate)
