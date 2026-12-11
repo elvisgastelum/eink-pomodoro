@@ -216,6 +216,31 @@ fun assertPlainButtonLook(
 }
 
 /**
+ * Asserts [node] looks like a disabled plain action (a plain button, a plain list row or a stepper
+ * button): no full-contrast pixel, some disabled gray pixels, and no outline, not even a dotted one,
+ * so the row of pixels just inside its top edge is the background color.
+ */
+fun assertPlainDisabledLook(
+    rule: ComposeContentTestRule,
+    node: SemanticsNodeInteraction,
+    colors: EinkColors,
+) {
+    val pixels = nodePixels(rule, node)
+    assertTrue(
+        "A disabled plain node must not draw any full-contrast content pixel",
+        pixels.none { it == colors.content.toArgb() },
+    )
+    assertTrue(
+        "A disabled plain node must draw at least one disabled gray pixel",
+        pixels.any { it == colors.disabled.toArgb() },
+    )
+    assertTrue(
+        "A disabled plain node must draw no outline, not even a dotted one",
+        topEdgePixels(rule, node, 1.dp).all { it == colors.background.toArgb() },
+    )
+}
+
+/**
  * Asserts [node] is as wide as its text plus [extra] (within 1 px): the width of a button that
  * follows its label and never stretches. For an [EinkButton], [extra] is its horizontal padding.
  */
