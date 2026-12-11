@@ -129,7 +129,11 @@ class ScreensPanelTest {
         when (route) {
             Routes.STATS -> clickText(R.string.nav_open_stats)
             Routes.LABELS -> clickText(R.string.nav_open_labels)
-            Routes.SETTINGS -> clickText(R.string.nav_open_settings)
+            Routes.SETTINGS -> {
+                clickText(R.string.nav_open_settings)
+                // Settings loads its values before it shows page 1; wait for it.
+                rule.waitUntil(5_000) { placed(page1Heading()) }
+            }
         }
     }
 
