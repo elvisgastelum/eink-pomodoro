@@ -2,12 +2,17 @@ package com.elvisgastelum.einkpomodoro.ui.timer
 
 import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -37,6 +42,7 @@ import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.theme.EinkTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -128,7 +134,8 @@ class TimerLabelPickTest {
         rule.setContent(content(labelFlow = activeFlow))
         rule.waitForIdle()
         clickStart()
-        // The labels load from the database after the dialog opens, so wait for the row first.
+        // The labels load from the database off the compose clock, so a held Start opens the dialog
+        // later: wait for the row first.
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Active one") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
         pageInDialog("Active one").assertIsDisplayed()
         inDialog("No label").assertIsDisplayed()
@@ -182,11 +189,59 @@ class TimerLabelPickTest {
         rule.onNodeWithText("No label").assertDoesNotExistCompat()
     }
 
+    private fun pickShown() = rule.onAllNodes(hasText("No label") and hasAnyAncestor(isDialog()))
+        .fetchSemanticsNodes().isNotEmpty()
+
     @Test
-    fun loadingLabelsStartsImmediatelyWithTheDefaultLabel() {
-        rule.setContent(content(labelFlow = kotlinx.coroutines.flow.emptyFlow()))
+    fun startTappedBeforeTheLabelsLoadOpensThePickOnceTheyHave() {
+        // Null holds the list back; setting a value releases it without blocking this thread.
+        val loading = MutableStateFlow<List<LabelEntity>?>(null)
+        rule.setContent(content(labelFlow = loading.filterNotNull()))
         clickStart()
+        assertTrue(started.isEmpty())
+        assertFalse(pickShown())
+        loading.value = listOf(label(1, "Alpha"))
+        rule.waitForIdle()
+        pageInDialog("Alpha").assertIsDisplayed()
+        assertTrue(started.isEmpty())
+        inDialog("Start").performClick()
+        assertEquals(listOf<LabelChoice>(LabelChoice.None), started)
+    }
+
+    @Test
+    fun startTappedBeforeTheLabelsLoadStartsWithTheDefaultWhenThereAreNone() {
+        val loading = MutableStateFlow<List<LabelEntity>?>(null)
+        rule.setContent(content(labelFlow = loading.filterNotNull()))
+        clickStart()
+        assertTrue(started.isEmpty())
+        loading.value = emptyList()
+        rule.waitForIdle()
         assertEquals(listOf<LabelChoice>(LabelChoice.Default), started)
+        assertFalse(pickShown())
+    }
+
+    @Test
+    fun startHeldWhenTheScreenLeavesBeforeLoadingIsDroppedNotReplayed() {
+        val loading = MutableStateFlow<List<LabelEntity>?>(null)
+        val labelFlow = loading.filterNotNull()
+        val screen = content(labelFlow = labelFlow)
+        var shown by mutableStateOf(true)
+        rule.setContent {
+            // Keeps saveable state while the screen is away, so a saveable hold would be replayed and fail.
+            val holder = rememberSaveableStateHolder()
+            if (shown) holder.SaveableStateProvider("timer") { screen() }
+        }
+        clickStart()
+        assertTrue(started.isEmpty())
+        shown = false
+        rule.waitForIdle()
+        // The second visit loads its labels at once, so a replayed Start would open the pick.
+        loading.value = listOf(label(1, "Alpha"))
+        shown = true
+        rule.waitUntil(10_000) { rule.onAllStart().fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        assertTrue(started.isEmpty())
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
     }
 
     @Test

@@ -38,7 +38,8 @@ class TimerScreenTest {
             rule.onAllNodesWithText("Start").fetchSemanticsNodes().isNotEmpty()
         }
         rule.pageTo("Start").performClick()
-        rule.waitForIdle()
+        // A Start tapped before the labels load from the database runs once they have.
+        rule.waitUntil(timeoutMillis = 10_000) { shadowOf(app).peekNextStartedService() != null }
         val started = shadowOf(app).nextStartedService
         assertEquals(TimerServiceIntents.ACTION_START, started?.action)
     }
