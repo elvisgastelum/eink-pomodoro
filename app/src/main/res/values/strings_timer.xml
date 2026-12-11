@@ -26,4 +26,5 @@
     <string name="timer_label_none">No label</string>
     <string name="timer_notifications_denied">Notifications are off, so you won\'t be alerted when a session ends.</string>
     <string name="timer_notifications_open_settings">Open settings</string>
+    <string name="timer_notifications_denied_short">Notifications are off: no alert when a session ends.</string>
 </resources>
