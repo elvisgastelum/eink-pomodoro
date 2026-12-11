@@ -66,6 +66,9 @@ fun monogramLetters(label: String): String {
  * touch area, announced as [label], and focus draws the thick [einkBorder] ring around the circle.
  * When [enabled] is false the letters turn gray, the outline is dotted and clicks are ignored.
  *
+ * A decorative monogram inside a larger clickable, such as a list row, takes that clickable's
+ * [interactionSource], so its ring turns thick while the row is focused.
+ *
  * Example:
  * ```
  * Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,13 +84,14 @@ fun EinkMonogram(
     letters: String = monogramLetters(label),
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     if (onClick == null) {
         MonogramCircle(
             letters = letters,
             enabled = enabled,
-            interactionSource = interactionSource,
+            interactionSource = source,
             modifier = modifier.clearAndSetSemantics {},
         )
     } else {
@@ -98,7 +102,7 @@ fun EinkMonogram(
                     minHeight = EinkSize.minTouchTarget,
                 )
                 .clickable(
-                    interactionSource = interactionSource,
+                    interactionSource = source,
                     indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Button,
@@ -113,7 +117,7 @@ fun EinkMonogram(
             MonogramCircle(
                 letters = letters,
                 enabled = enabled,
-                interactionSource = interactionSource,
+                interactionSource = source,
             )
         }
     }

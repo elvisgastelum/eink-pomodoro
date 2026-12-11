@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -215,8 +216,12 @@ class AppShellSafeAreaTest {
         show(Settings(onboardingDone = true))
         dispatch(systemInsets())
         open(R.string.nav_open_labels)
-        val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, LABEL))
-        awaitPlaced(rename)
+        val row = hasContentDescription(rule.activity.getString(R.string.labels_actions_cd, LABEL))
+        awaitPlaced(row)
+        rule.onNode(row).performClick()
+        rule.waitForIdle()
+        val rename = hasContentDescription(rule.activity.getString(R.string.labels_rename_cd, LABEL)) and
+            hasAnyAncestor(isDialog())
         rule.onNode(rename).performClick()
         rule.waitForIdle()
 
