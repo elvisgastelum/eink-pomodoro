@@ -113,6 +113,34 @@ class AnimationApiScannerTest {
     }
 
     @Test
+    fun flagsVerticalScroll() =
+        assertFlagged("verticalScroll", "Column(Modifier.verticalScroll(rememberScrollState())) { }")
+
+    @Test
+    fun flagsHorizontalScroll() =
+        assertFlagged("horizontalScroll", "Row(Modifier.horizontalScroll(scrollState)) { }")
+
+    @Test
+    fun flagsLazyListsAndGrids() {
+        assertFlagged("Lazy list or grid", "LazyColumn { items(labels) { } }")
+        assertFlagged("Lazy list or grid", "LazyRow(state = listState) { }")
+        assertFlagged("Lazy list or grid", "LazyVerticalGrid(columns = GridCells.Fixed(2)) { }")
+        assertFlagged("Lazy list or grid", "LazyHorizontalGrid(rows = GridCells.Fixed(2)) { }")
+        assertFlagged("Lazy list or grid", "LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(2)) { }")
+        assertFlagged("Lazy list or grid", "import androidx.compose.foundation.lazy.LazyColumn")
+    }
+
+    @Test
+    fun allowsScrollWordsOutsideCalls() {
+        // EinkPagedLayout's error message names verticalScroll in a string; only the calls are banned.
+        assertClean("error(\"and never put it inside verticalScroll\")")
+        assertClean("// never place it inside horizontalScroll")
+        assertClean("val labels by lazy { listOf(1) }")
+        assertClean("val listState = rememberLazyListState()")
+        assertClean("val gridState: LazyGridState = rememberLazyGridState()")
+    }
+
+    @Test
     fun allowsInstantPageChanges() {
         assertClean("pagerState.scrollToPage(1)")
         assertClean("scrollState.scrollTo(0)")
@@ -199,5 +227,23 @@ class AnimationApiScannerTest {
         assertEquals(1, result.filesScanned)
         assertEquals(1, result.violations.size)
         assertEquals("ui/designsystem/theme/Bad.kt", result.violations.single().path)
+    }
+
+    @Test
+    fun testSourcesStayExemptFromTheMainSourceScan() {
+        val mainRoot = AnimationApiScanner.mainSourceRoot()
+        val pagedLayoutTest = File(
+            mainRoot.parentFile,
+            "test/java/com/elvisgastelum/einkpomodoro/ui/designsystem/components/EinkPagedLayoutTest.kt",
+        )
+        // EinkPagedLayoutTest uses verticalScroll on purpose, and the rule fires on it...
+        assertFlagged("verticalScroll", pagedLayoutTest.readText())
+
+        // ...but the enforcement scan reads only the main source root, so it never reports it.
+        val result = AnimationApiScanner.scanTree(mainRoot)
+        assertTrue(
+            "test sources must stay out of the main scan, got ${result.violations}",
+            result.violations.none { it.path.endsWith("EinkPagedLayoutTest.kt") },
+        )
     }
 }

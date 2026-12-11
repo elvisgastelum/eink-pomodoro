@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -69,6 +70,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LabelsScreenTest {
 
+    // The v2 rule runs composition coroutines on a StandardTestDispatcher, so a label write that
+    // resumes after a Room call is dispatched back to the main thread instead of running, and
+    // recomposing, on Room's executor (see roomCallsFromCompositionResumeOnTheMainThread).
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -203,6 +207,7 @@ class LabelsScreenTest {
     fun renameViaDialogChangesRow() {
         seed("Work")
         show()
+        waitForDescription(R.string.labels_rename_cd, "Work", present = true)
         rule.onNodeWithContentDescription(str(R.string.labels_rename_cd, "Work")).performClick()
         rule.onNode(hasSetTextAction() and hasContentDescription(str(R.string.labels_name)))
             .performTextReplacement("Study")
@@ -222,6 +227,7 @@ class LabelsScreenTest {
     fun archiveMovesToArchivedAndRestoreBringsItBack() {
         seed("Work")
         show()
+        waitForDescription(R.string.labels_archive_cd, "Work", present = true)
         rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work")).performClick()
         waitForDescription(R.string.labels_restore_cd, "Work", present = true)
         rule.onNodeWithText(str(R.string.labels_active_heading))
@@ -238,6 +244,22 @@ class LabelsScreenTest {
         rule.onNodeWithText(str(R.string.labels_archived_heading)).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.labels_archive_cd, "Work")).assertExists()
         assertEquals(1, runBlocking { dao.observeActive().first().size })
+    }
+
+    @Test
+    fun roomCallsFromCompositionResumeOnTheMainThread() {
+        // The screen's writes run in rememberCoroutineScope and resume after a Room call. Resuming on
+        // Room's executor let a frame dispose the rename dialog off the main thread, which failed
+        // renameViaDialogChangesRow with "Method removeObserver must be called on the main thread".
+        val resumedOnMain = CompletableDeferred<Boolean>()
+        rule.setContent {
+            LaunchedEffect(Unit) {
+                dao.getById(-1L)
+                resumedOnMain.complete(Looper.myLooper() == Looper.getMainLooper())
+            }
+        }
+        rule.waitUntil(5_000) { resumedOnMain.isCompleted }
+        assertTrue("the coroutine resumed off the main thread", runBlocking { resumedOnMain.await() })
     }
 
     @Test
