@@ -6,11 +6,7 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +21,7 @@ import com.elvisgastelum.einkpomodoro.data.settings.ThemeMode
 import com.elvisgastelum.einkpomodoro.di.AppContainer
 import com.elvisgastelum.einkpomodoro.domain.timer.RunState
 import com.elvisgastelum.einkpomodoro.domain.timer.TimerState
+import com.elvisgastelum.einkpomodoro.ui.designsystem.layout.SafeAreaInsets
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.FullRefreshFlash
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.RefreshController
 import com.elvisgastelum.einkpomodoro.ui.designsystem.refresh.rememberRefreshController
@@ -65,13 +62,6 @@ fun AppShell(container: AppContainer) {
         AppShellContent(container, settings, shouldKeepScreenOn(settings, timer))
     }
 }
-
-/**
- * The insets no screen content or touch target may sit under: the status and navigation bars and
- * any display cutout.
- */
-private val SafeAreaInsets: WindowInsets
-    @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
 /**
  * The shell for loaded [settings]; [keepScreenOn] is applied to the window. It hosts the one
