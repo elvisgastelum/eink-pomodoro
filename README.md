@@ -23,3 +23,5 @@ Release signing is optional. The signing properties file and keystore live outsi
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The app bundles the [Inter](https://github.com/rsms/inter) typeface, version 4.1, by The Inter Project Authors, under the SIL Open Font License 1.1; see [app/src/main/assets/licenses/Inter-OFL.txt](app/src/main/assets/licenses/Inter-OFL.txt), which also ships inside the APK.

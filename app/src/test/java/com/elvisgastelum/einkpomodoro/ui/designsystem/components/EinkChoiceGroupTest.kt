@@ -177,7 +177,7 @@ class EinkChoiceGroupTest {
         rule.setContent {
             EinkTheme {
                 WithFontScale(2f) {
-                    Box(Modifier.width(160.dp)) {
+                    Box(Modifier.width(240.dp)) {
                         EinkChoiceGroup<Long?>(listOf(EinkChoice(1L, longLabel)), 1L, {})
                     }
                 }
@@ -190,6 +190,7 @@ class EinkChoiceGroupTest {
             ?.action?.invoke(results)
         val layout = results.single()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("text must wrap", layout.lineCount > 1)
         assertTrue(node.fetchSemanticsNode().size.height >= layout.size.height)
     }
 

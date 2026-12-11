@@ -126,7 +126,7 @@ class TimerNotificationsBannerTest {
     @Test
     fun bannerStaysVisibleOnEveryPage() {
         // Font scale 1: the banner is short, so it sits fixed above the pages.
-        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 400.dp)
+        show(FakeNotificationStatus(PermissionState.DENIED), box = 320.dp to 480.dp)
         val pager = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageDown))
         pager.assertExists()
         repeat(20) {
@@ -176,12 +176,12 @@ class TimerNotificationsBannerTest {
 
         timer.value = running()
         rule.waitForIdle()
-        rule.onNodeWithText("Pause").performClick()
+        rule.pageTo("Pause").performClick()
         assertEquals(listOf(TimerCommand.Pause), commands)
 
         timer.value = TimerState()
         rule.waitForIdle()
-        rule.onNodeWithText("Start").assertIsDisplayed()
+        rule.pageTo("Start").assertIsDisplayed()
         rule.onNodeWithTag("timer_notifications_banner").assertIsDisplayed()
     }
 

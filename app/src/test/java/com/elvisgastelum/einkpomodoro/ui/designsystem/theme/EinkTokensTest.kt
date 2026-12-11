@@ -75,7 +75,7 @@ class EinkTokensTest {
 
     @Test
     fun monogramSizeIsAMultipleOfFourAndFitsTheTouchTarget() {
-        assertEquals(40.dp, EinkSize.monogram)
+        assertEquals(48.dp, EinkSize.monogram)
         assertEquals(0f, EinkSize.monogram.value % 4f, 0f)
         assertTrue(EinkSize.monogram <= EinkSize.minTouchTarget)
     }

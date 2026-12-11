@@ -151,7 +151,7 @@ class EinkTableTest {
         rule.setContent {
             EinkTheme {
                 WithFontScale(2f) {
-                    Box(Modifier.width(200.dp)) {
+                    Box(Modifier.width(280.dp)) {
                         EinkTable(listOf("Name", "Count"), listOf(listOf(long, "7")), Modifier.testTag(tag))
                     }
                 }
@@ -159,6 +159,7 @@ class EinkTableTest {
         }
         val layout = layoutOf(long)
         assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("text must wrap", layout.lineCount > 1)
         val cell = rule.onNode(hasText(long)).fetchSemanticsNode().boundsInRoot
         val table = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         assertTrue("cell must contain the text", cell.height >= layout.size.height)

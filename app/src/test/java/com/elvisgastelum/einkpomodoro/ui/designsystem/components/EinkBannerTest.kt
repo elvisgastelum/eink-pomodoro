@@ -115,7 +115,7 @@ class EinkBannerTest {
         rule.setContent {
             EinkTheme {
                 WithFontScale(2f) {
-                    Box(Modifier.width(160.dp)) {
+                    Box(Modifier.width(240.dp)) {
                         EinkBanner(long, Modifier.testTag(tag))
                     }
                 }
@@ -126,6 +126,7 @@ class EinkBannerTest {
             .getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.single()
         assertFalse("text must not overflow", layout.hasVisualOverflow)
+        assertTrue("text must wrap", layout.lineCount > 1)
         val bannerHeight = rule.onNodeWithTag(tag).fetchSemanticsNode().size.height
         assertTrue("banner must contain the text", bannerHeight >= layout.size.height)
     }
